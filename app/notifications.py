@@ -44,14 +44,30 @@ async def send_telegram(
         return False, str(exc)
 
 
-def _send_email_sync(subject: str, body: str, s: AppSettings) -> tuple[bool, str]:
+def _send_email_sync(
+    subject: str,
+    body_text: str,
+    s: AppSettings,
+    *,
+    body_html: str | None = None,
+    attachment_path: Path | None = None,
+) -> tuple[bool, str]:
     if not s.smtp_host or not s.smtp_user or not s.smtp_pass or not s.alert_email_to:
         return False, "SMTP settings incomplete"
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = s.smtp_user
     msg["To"] = s.alert_email_to
-    msg.set_content(body)
+    msg.set_content(body_text)
+    if body_html:
+        msg.add_alternative(body_html, subtype="html")
+    if attachment_path and attachment_path.exists():
+        msg.add_attachment(
+            attachment_path.read_bytes(),
+            maintype="image",
+            subtype="png",
+            filename=attachment_path.name,
+        )
 
     try:
         if s.smtp_port == 465:
@@ -69,9 +85,23 @@ def _send_email_sync(subject: str, body: str, s: AppSettings) -> tuple[bool, str
         return False, str(exc)
 
 
-async def send_email(subject: str, body: str, settings: AppSettings | None = None) -> tuple[bool, str]:
+async def send_email(
+    subject: str,
+    body: str,
+    settings: AppSettings | None = None,
+    *,
+    body_html: str | None = None,
+    attachment_path: Path | None = None,
+) -> tuple[bool, str]:
     s = settings or load_settings()
-    return await asyncio.to_thread(_send_email_sync, subject, body, s)
+    return await asyncio.to_thread(
+        _send_email_sync,
+        subject,
+        body,
+        s,
+        body_html=body_html,
+        attachment_path=attachment_path,
+    )
 
 
 async def notify_alert(
@@ -79,6 +109,7 @@ async def notify_alert(
     message: str,
     *,
     is_auth_issue: bool = False,
+    is_success: bool = False,
     screenshot_path: Path | None = None,
     settings: AppSettings | None = None,
 ) -> None:
@@ -91,7 +122,28 @@ async def notify_alert(
         logger.warning("Telegram notify skipped/failed: %s", tg_msg)
 
     if s.smtp_host and s.alert_email_to:
+        color = "#16a34a" if is_success else ("#d97706" if is_auth_issue else "#dc2626")
         email_body = f"{title}\n\n{message}{reauth_hint}\n"
-        em_ok, em_msg = await send_email(f"[Naukri Updater] {title}", email_body, settings=s)
+        reauth_btn = (
+            f'<p style="margin-top:16px;"><a href="{APP_BASE_URL}" '
+            f'style="background:#2563eb;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;">'
+            f'Open Naukri Updater</a></p>'
+            if is_auth_issue
+            else ""
+        )
+        email_html = f"""
+        <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:12px;">
+          <h2 style="margin:0 0 10px;color:{color};">{title}</h2>
+          <p style="white-space:pre-line;color:#334155;line-height:1.5;">{message}</p>
+          {reauth_btn}
+        </div>
+        """
+        em_ok, em_msg = await send_email(
+            f"[Naukri Updater] {title}",
+            email_body,
+            settings=s,
+            body_html=email_html,
+            attachment_path=screenshot_path,
+        )
         if not em_ok:
             logger.warning("Email notify skipped/failed: %s", em_msg)

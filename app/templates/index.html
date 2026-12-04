@@ -3,219 +3,240 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Naukri Daily Resume Updater</title>
+  <title>Naukri Resume Updater</title>
   <style>
     :root {
-      --bg: #0f172a; --card: #1e293b; --card2: #0f172a; --border: #334155;
-      --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6; --green: #22c55e;
+      --bg: #0b1120; --surface: #111827; --surface2: #1e293b; --border: #263244;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #3b82f6; --green: #22c55e;
       --red: #ef4444; --amber: #f59e0b;
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 18px; }
-    .container { max-width: 1020px; margin: 0 auto; display: grid; gap: 16px; }
-    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
-    h1 { margin: 0; font-size: 1.35rem; }
-    h2 { margin: 0 0 12px; font-size: 1.05rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px 16px; line-height: 1.45; }
+    .container { max-width: 780px; margin: 0 auto; display: grid; gap: 16px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; }
+    .tabs { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 3px; }
+    .tab { background: transparent; color: var(--muted); padding: 6px 14px; border-radius: 7px; font-size: .84rem; font-weight: 600; border: 0; cursor: pointer; }
+    .tab.active { background: var(--surface2); color: var(--text); }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
+    .card-title { font-size: .95rem; font-weight: 600; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: center; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .between { justify-content: space-between; }
-    label { display: block; font-size: .82rem; color: var(--muted); margin-bottom: 4px; }
+    .muted { color: var(--muted); font-size: .83rem; }
+    .divider { height: 1px; background: var(--border); margin: 14px 0; }
+    label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 5px; }
     input[type="text"], input[type="password"], input[type="time"], input[type="number"], input[type="email"], textarea {
       width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--card2); color: var(--text); font-size: .9rem;
+      background: var(--bg); color: var(--text); font-size: .88rem;
     }
-    .field { margin-bottom: 12px; }
+    input:focus, textarea:focus { outline: none; border-color: var(--accent); }
     button {
-      padding: 9px 14px; border: 0; border-radius: 8px; font-weight: 600; font-size: .88rem;
-      cursor: pointer; background: var(--accent); color: #fff; transition: filter .15s;
+      padding: 8px 14px; border: 0; border-radius: 8px; font-weight: 600; font-size: .85rem;
+      cursor: pointer; background: var(--accent); color: #fff; transition: opacity .15s;
     }
-    button:hover { filter: brightness(1.1); }
-    button:disabled { opacity: .5; cursor: not-allowed; }
-    button.secondary { background: #334155; }
+    button:hover { opacity: .9; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
     button.success { background: #16a34a; }
     button.danger { background: #dc2626; }
-    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: .75rem; font-weight: 600; }
-    .badge.ok { background: rgba(34,197,94,.18); color: #86efac; border: 1px solid rgba(34,197,94,.4); }
-    .badge.err { background: rgba(239,68,68,.18); color: #fca5a5; border: 1px solid rgba(239,68,68,.4); }
-    .badge.warn { background: rgba(245,158,11,.18); color: #fde68a; border: 1px solid rgba(245,158,11,.4); }
-    .muted { color: var(--muted); font-size: .84rem; }
-    .switch { position: relative; display: inline-block; width: 48px; height: 26px; }
+    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: .74rem; font-weight: 600; }
+    .badge.ok { background: rgba(34,197,94,.14); color: #86efac; border: 1px solid rgba(34,197,94,.35); }
+    .badge.err { background: rgba(239,68,68,.14); color: #fca5a5; border: 1px solid rgba(239,68,68,.35); }
+    .badge.warn { background: rgba(245,158,11,.14); color: #fde68a; border: 1px solid rgba(245,158,11,.35); }
+    .switch { position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0; }
     .switch input { opacity: 0; width: 0; height: 0; }
-    .slider { position: absolute; inset: 0; background: #475569; border-radius: 26px; cursor: pointer; transition: .2s; }
-    .slider:before { content: ""; position: absolute; height: 20px; width: 20px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+    .slider { position: absolute; inset: 0; background: #334155; border-radius: 24px; cursor: pointer; transition: .2s; }
+    .slider:before { content: ""; position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s; }
     .switch input:checked + .slider { background: var(--green); }
-    .switch input:checked + .slider:before { transform: translateX(22px); }
-    table { width: 100%; border-collapse: collapse; font-size: .84rem; }
-    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; }
-    #novncWrap { display: none; margin-top: 14px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #000; }
-    #novncFrame { width: 100%; height: 600px; border: 0; display: block; }
-    #toast { position: fixed; bottom: 18px; right: 18px; background: #0f172a; border: 1px solid var(--border); padding: 11px 16px; border-radius: 10px; font-size: .88rem; display: none; z-index: 999; box-shadow: 0 10px 25px rgba(0,0,0,.45); }
-    img.screenshot { width: 100%; max-height: 360px; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); background: #020617; }
-    details summary { cursor: pointer; color: var(--muted); font-size: .85rem; margin-top: 10px; }
+    .switch input:checked + .slider:before { transform: translateX(20px); }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .run-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: .84rem; }
+    .run-item:last-child { border-bottom: 0; padding-bottom: 0; }
+    #novncWrap { display: none; margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #000; }
+    #novncFrame { width: 100%; height: 540px; border: 0; display: block; }
+    #toast { position: fixed; bottom: 18px; right: 18px; background: var(--surface2); border: 1px solid var(--border); padding: 10px 15px; border-radius: 10px; font-size: .85rem; display: none; z-index: 999; box-shadow: 0 10px 25px rgba(0,0,0,.45); }
+    details summary { cursor: pointer; color: var(--muted); font-size: .82rem; margin-top: 10px; user-select: none; }
+    .thumb { width: 100%; max-height: 220px; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; margin-top: 10px; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.8); z-index: 1000; place-items: center; padding: 20px; }
+    .modal img { max-width: 95vw; max-height: 90vh; border-radius: 10px; border: 1px solid var(--border); }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <div>
-        <h1>Naukri Daily Resume Updater</h1>
-        <div class="muted" id="headerSub">Loading status...</div>
+      <div class="brand">
+        <h1>Naukri Resume Updater</h1>
+        <span id="schedPill" class="badge warn">Paused</span>
       </div>
       <div class="row">
-        <button id="runNowBtn" onclick="runNow()">Run Upload Now</button>
+        <div class="tabs">
+          <button class="tab active" id="tabBtnOverview" onclick="switchTab('overview')">Overview</button>
+          <button class="tab" id="tabBtnSettings" onclick="switchTab('settings')">Alerts &amp; Setup</button>
+        </div>
+        <button id="runNowBtn" onclick="runNow()">Run Now</button>
         <form id="logoutForm" method="post" action="/logout" style="margin:0;">
-          <button type="submit" class="secondary">Logout</button>
+          <button type="submit" class="ghost">Logout</button>
         </form>
       </div>
     </header>
 
-    <div class="grid">
-      <!-- Schedule Card -->
+    <!-- OVERVIEW TAB -->
+    <div id="tabOverview" style="display:grid;gap:16px;">
+      <!-- Schedule & Resume -->
       <div class="card">
-        <div class="row between" style="margin-bottom:12px;">
-          <h2 style="margin:0;">Daily Schedule</h2>
-          <label class="switch" title="Enable / Disable daily auto-upload">
-            <input type="checkbox" id="enabledToggle" onchange="saveSchedule()" />
-            <span class="slider"></span>
-          </label>
+        <div class="row between">
+          <div>
+            <div style="font-weight:600;font-size:.95rem;">Daily Auto-Upload</div>
+            <div class="muted" id="nextRunInfo">Schedule is paused.</div>
+          </div>
+          <div class="row">
+            <input type="time" id="schedTime" value="09:05" style="width:auto;" onchange="saveSchedule()" />
+            <label class="switch" title="Turn daily auto-upload ON or OFF">
+              <input type="checkbox" id="enabledToggle" onchange="saveSchedule()" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="row between">
+          <div>
+            <div style="font-weight:600;font-size:.95rem;">Active Resume</div>
+            <div class="muted" id="resumeInfo">No resume uploaded yet.</div>
+          </div>
+          <div>
+            <input type="file" id="resumeFile" accept=".pdf,.doc,.docx" class="hidden" onchange="uploadResume()" />
+            <button class="ghost" onclick="document.getElementById('resumeFile').click()">Upload / Replace</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Naukri Session -->
+      <div class="card">
+        <div class="row between" style="margin-bottom:10px;">
+          <div>
+            <div style="font-weight:600;font-size:.95rem;">Naukri Session</div>
+            <div class="muted" id="authMeta">Checking session...</div>
+          </div>
+          <span id="authBadge" class="badge warn">Unknown</span>
         </div>
         <div class="row">
-          <div class="field" style="flex:1;">
-            <label for="schedTime">Run Time (IST)</label>
-            <input type="time" id="schedTime" value="09:05" />
+          <button id="startReauthBtn" onclick="startReauth()">Refresh Login</button>
+          <button id="saveReauthBtn" class="success hidden" onclick="saveReauth()">Save Session &amp; Close</button>
+          <button id="stopReauthBtn" class="danger hidden" onclick="stopReauth()">Cancel</button>
+          <button class="ghost" onclick="testSession()">Verify Session</button>
+        </div>
+
+        <div id="novncWrap">
+          <div style="padding:8px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:.82rem;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span>Log in to Naukri below, then click <b>Save Session &amp; Close</b>.</span>
+            <span id="liveKeyHint" class="muted hidden">Click an input field, then type normally.</span>
           </div>
-          <div class="field" style="flex:1;">
-            <label for="jitterMin">Random Jitter (mins)</label>
-            <input type="number" id="jitterMin" min="0" max="120" value="15" />
+          <iframe id="novncFrame" src="about:blank"></iframe>
+          <div id="liveCanvasWrap" class="hidden" style="background:#000;text-align:center;">
+            <img id="liveScreenImg" tabindex="0" alt="Live browser screen" style="max-width:100%;height:auto;cursor:pointer;outline:none;display:block;margin:0 auto;" />
           </div>
         </div>
-        <div class="row between" style="margin-bottom:12px;">
-          <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;color:var(--text);">
-            <input type="checkbox" id="notifySuccess" /> Notify Telegram on daily success too
-          </label>
-          <button onclick="saveSchedule()">Save Schedule</button>
-        </div>
-        <div class="muted" id="nextRunInfo">Next run: —</div>
+
+        <details>
+          <summary>Quick import via cURL or Cookie JSON</summary>
+          <div style="margin-top:10px;display:grid;gap:8px;">
+            <textarea id="curlCmd" rows="3" placeholder="Paste 'Copy as cURL (bash)' from browser DevTools on naukri.com..."></textarea>
+            <div class="row">
+              <button class="ghost" onclick="importCurl()">Import cURL</button>
+            </div>
+            <textarea id="cookiesJson" rows="2" placeholder="Or paste Cookie-Editor JSON array..."></textarea>
+            <div class="row">
+              <button class="ghost" onclick="importCookies()">Import Cookies JSON</button>
+            </div>
+          </div>
+        </details>
       </div>
 
-      <!-- Resume Card -->
+      <!-- Recent Runs & Screenshot -->
       <div class="card">
-        <h2>Active Resume</h2>
-        <div id="resumeInfo" class="muted" style="margin-bottom:12px;">No resume uploaded yet.</div>
-        <div class="field">
-          <label for="resumeFile">Upload New Resume (.pdf, .doc, .docx — max 5 MB)</label>
-          <input type="file" id="resumeFile" accept=".pdf,.doc,.docx" />
+        <div class="card-title">
+          <span>Recent Activity</span>
+          <span class="muted" id="lastStatusMeta"></span>
         </div>
-        <button onclick="uploadResume()">Upload Resume</button>
+        <div id="historyList"><div class="muted">No runs yet.</div></div>
+        <div id="screenshotWrap"></div>
       </div>
     </div>
 
-    <!-- Naukri Auth Card -->
-    <div class="card">
-      <div class="row between" style="margin-bottom:10px;">
-        <div>
-          <h2 style="margin:0 0 4px;">Naukri Session & Easy Re-Auth</h2>
-          <div class="muted" id="authMeta">Checking session...</div>
-        </div>
-        <span id="authBadge" class="badge warn">Unknown</span>
-      </div>
-      <div class="row">
-        <button id="startReauthBtn" onclick="startReauth()">Re-Auth in Live Browser</button>
-        <button id="saveReauthBtn" class="success" onclick="saveReauth()" style="display:none;">Save Session & Close</button>
-        <button id="stopReauthBtn" class="danger" onclick="stopReauth()" style="display:none;">Cancel</button>
-        <button class="secondary" onclick="testSession()">Test Session</button>
-      </div>
-      <div id="novncWrap">
-        <div style="padding:8px 12px;background:#1e293b;border-bottom:1px solid var(--border);font-size:.84rem;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span>Log in to Naukri below (click/type directly on the screen), then click <b>Save Session & Close</b> above.</span>
-          <span id="liveKeyHint" class="muted" style="display:none;">Tip: Click on an input field below, then type normally.</span>
-        </div>
-        <iframe id="novncFrame" src="about:blank"></iframe>
-        <div id="liveCanvasWrap" style="display:none;position:relative;background:#000;text-align:center;">
-          <img id="liveScreenImg" tabindex="0" alt="Live browser screen" style="max-width:100%;height:auto;cursor:pointer;outline:none;display:block;margin:0 auto;" />
-        </div>
-      </div>
-      <details>
-        <summary>Or Paste cURL (DevTools "Copy as cURL") / Cookies JSON</summary>
-        <div style="margin-top:10px;">
-          <textarea id="curlCmd" rows="4" placeholder="Paste 'Copy as cURL (bash)' from Chrome/Brave DevTools on naukri.com..."></textarea>
-          <button class="secondary" style="margin-top:8px;" onclick="importCurl()">Import cURL Session</button>
-        </div>
-        <div style="margin-top:12px;">
-          <textarea id="cookiesJson" rows="3" placeholder='Or paste JSON array exported from Cookie-Editor for naukri.com...'></textarea>
-          <button class="secondary" style="margin-top:8px;" onclick="importCookies()">Import Cookies JSON</button>
-        </div>
-      </details>
-    </div>
-
-    <!-- Notifications Card -->
-    <div class="card">
-      <h2>Notifications (Telegram & Email)</h2>
-      <div class="grid">
-        <div>
-          <div class="field">
-            <label for="tgToken">Telegram Bot Token <span id="tgTokenStatus" class="muted"></span></label>
+    <!-- ALERTS & SETUP TAB -->
+    <div id="tabSettings" class="hidden" style="display:grid;gap:16px;">
+      <div class="card">
+        <div class="card-title">Telegram Alerts <button class="ghost" onclick="testTelegram()">Test</button></div>
+        <div class="grid2">
+          <div>
+            <label for="tgToken">Bot Token <span id="tgTokenStatus" class="muted"></span></label>
             <input type="password" id="tgToken" placeholder="Leave blank to keep existing" />
           </div>
-          <div class="field">
-            <label for="tgChatId">Telegram Chat ID</label>
+          <div>
+            <label for="tgChatId">Chat ID</label>
             <input type="text" id="tgChatId" placeholder="e.g. 123456789" />
           </div>
         </div>
-        <div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Email Alerts (SMTP)</span>
           <div class="row">
-            <div class="field" style="flex:2;">
-              <label for="smtpHost">SMTP Host (optional)</label>
-              <input type="text" id="smtpHost" placeholder="e.g. smtp.gmail.com" />
+            <button class="ghost" onclick="fillGmailPreset()">Gmail Preset</button>
+            <button class="ghost" onclick="testEmail()">Test</button>
+          </div>
+        </div>
+        <div class="grid2">
+          <div>
+            <label for="alertEmail">Alert Email To</label>
+            <input type="email" id="alertEmail" placeholder="you@example.com" />
+          </div>
+          <div>
+            <label for="smtpUser">SMTP Username</label>
+            <input type="text" id="smtpUser" placeholder="you@gmail.com" />
+          </div>
+          <div>
+            <label for="smtpPass">SMTP App Password <span id="smtpPassStatus" class="muted"></span></label>
+            <input type="password" id="smtpPass" placeholder="Leave blank to keep existing" />
+          </div>
+          <div class="row" style="gap:8px;">
+            <div style="flex:2;">
+              <label for="smtpHost">SMTP Host</label>
+              <input type="text" id="smtpHost" placeholder="smtp.gmail.com" />
             </div>
-            <div class="field" style="flex:1;">
+            <div style="flex:1;">
               <label for="smtpPort">Port</label>
               <input type="number" id="smtpPort" value="587" />
             </div>
           </div>
-          <div class="row">
-            <div class="field" style="flex:1;">
-              <label for="smtpUser">SMTP User</label>
-              <input type="text" id="smtpUser" placeholder="you@gmail.com" />
-            </div>
-            <div class="field" style="flex:1;">
-              <label for="smtpPass">SMTP Password <span id="smtpPassStatus" class="muted"></span></label>
-              <input type="password" id="smtpPass" placeholder="App password" />
-            </div>
-          </div>
-          <div class="field">
-            <label for="alertEmail">Alert Email To</label>
-            <input type="email" id="alertEmail" placeholder="you@example.com" />
-          </div>
         </div>
       </div>
-      <div class="row">
-        <button onclick="saveNotifications()">Save Notification Settings</button>
-        <button class="secondary" onclick="testTelegram()">Test Telegram</button>
-        <button class="secondary" onclick="testEmail()">Test Email</button>
-      </div>
-    </div>
 
-    <!-- History & Screenshot -->
-    <div class="grid">
       <div class="card">
-        <h2>Recent Runs</h2>
-        <div style="overflow-x:auto;">
-          <table>
-            <thead><tr><th>Time</th><th>Trigger</th><th>Status</th><th>Details</th></tr></thead>
-            <tbody id="historyBody"><tr><td colspan="4" class="muted">No runs yet.</td></tr></tbody>
-          </table>
+        <div class="card-title">Schedule Options</div>
+        <div class="row between">
+          <label style="display:flex;align-items:center;gap:8px;margin:0;color:var(--text);cursor:pointer;">
+            <input type="checkbox" id="notifySuccess" onchange="saveSchedule()" /> Send Telegram &amp; Email on daily success too
+          </label>
+          <div class="row">
+            <label for="jitterMin" style="margin:0;">Jitter (mins)</label>
+            <input type="number" id="jitterMin" min="0" max="120" value="15" style="width:74px;" onchange="saveSchedule()" />
+          </div>
         </div>
-      </div>
-      <div class="card">
-        <h2>Latest Confirmation Screenshot</h2>
-        <div id="screenshotWrap" class="muted">No screenshot captured yet.</div>
+        <div class="divider"></div>
+        <button onclick="saveNotifications()">Save Alert Settings</button>
       </div>
     </div>
   </div>
 
+  <div class="modal" id="imgModal" onclick="this.style.display='none'">
+    <img id="modalImg" src="" alt="Full screenshot" />
+  </div>
   <div id="toast"></div>
 
   <script>
@@ -225,7 +246,21 @@
       el.style.borderColor = isErr ? '#ef4444' : '#22c55e';
       el.style.display = 'block';
       clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => el.style.display = 'none', 4500);
+      window._toastTimer = setTimeout(() => el.style.display = 'none', 4000);
+    }
+
+    function switchTab(tab) {
+      const isOverview = tab === 'overview';
+      document.getElementById('tabOverview').classList.toggle('hidden', !isOverview);
+      document.getElementById('tabSettings').classList.toggle('hidden', isOverview);
+      document.getElementById('tabBtnOverview').classList.toggle('active', isOverview);
+      document.getElementById('tabBtnSettings').classList.toggle('active', !isOverview);
+    }
+
+    function fillGmailPreset() {
+      document.getElementById('smtpHost').value = 'smtp.gmail.com';
+      document.getElementById('smtpPort').value = '587';
+      toast('Filled Gmail SMTP host & port. Use a Google App Password.');
     }
 
     async function api(url, opts = {}) {
@@ -240,73 +275,75 @@
       const s = await api('/api/status');
       if (s.disable_auth) {
         const lf = document.getElementById('logoutForm');
-        if (lf) lf.style.display = 'none';
+        if (lf) lf.classList.add('hidden');
       }
+
       document.getElementById('enabledToggle').checked = s.enabled;
       document.getElementById('schedTime').value = s.schedule_time;
       document.getElementById('jitterMin').value = s.jitter_minutes;
       document.getElementById('notifySuccess').checked = s.notify_on_success;
+
+      const pill = document.getElementById('schedPill');
+      pill.className = `badge ${s.enabled ? 'ok' : 'warn'}`;
+      pill.textContent = s.is_running ? 'Running...' : (s.enabled ? 'Auto ON' : 'Paused');
+
       document.getElementById('nextRunInfo').textContent = s.enabled && s.next_run
-        ? `Next run: ${s.next_run} (${s.timezone})`
-        : 'Schedule is currently paused.';
-      document.getElementById('headerSub').textContent = s.is_running
-        ? 'Upload job currently running...'
-        : `Timezone: ${s.timezone} • Auto-upload: ${s.enabled ? 'ON' : 'OFF'}`;
+        ? `Next run: ${s.next_run.replace('T', ' ')} (${s.timezone})`
+        : 'Auto-upload is paused.';
       document.getElementById('runNowBtn').disabled = s.is_running;
 
       const rEl = document.getElementById('resumeInfo');
-      if (s.resume) {
-        rEl.innerHTML = `<b>${s.resume.filename}</b> (${s.resume.size_kb} KB)<br>Uploaded: ${s.resume.uploaded_at}`;
-      } else {
-        rEl.textContent = 'No resume uploaded yet.';
-      }
+      rEl.innerHTML = s.resume
+        ? `<b>${s.resume.filename}</b> · ${s.resume.size_kb} KB`
+        : 'No resume uploaded yet.';
 
       const badge = document.getElementById('authBadge');
       if (s.last_auth_status === 'valid') {
         badge.className = 'badge ok'; badge.textContent = 'Active';
       } else if (s.last_auth_status === 'expired') {
-        badge.className = 'badge err'; badge.textContent = 'Expired';
+        badge.className = 'badge err'; badge.textContent = 'Needs Login';
       } else {
-        badge.className = 'badge warn'; badge.textContent = s.has_saved_session ? 'Saved (Unverified)' : 'Not Configured';
+        badge.className = 'badge warn'; badge.textContent = s.has_saved_session ? 'Saved' : 'Not Set';
       }
       document.getElementById('authMeta').textContent =
-        `${s.last_profile_name ? 'Profile: ' + s.last_profile_name + ' • ' : ''}Last checked: ${s.last_auth_checked_at || 'Never'}`;
+        `${s.last_profile_name ? s.last_profile_name + ' · ' : ''}Checked: ${s.last_auth_checked_at ? s.last_auth_checked_at.replace('T', ' ') : 'Never'}`;
 
       toggleReauthUI(s.reauth_active, s.reauth_mode);
 
-      const tbody = document.getElementById('historyBody');
+      const list = document.getElementById('historyList');
       if (s.history && s.history.length) {
-        tbody.innerHTML = s.history.map(h => `
-          <tr>
-            <td>${h.timestamp}</td>
-            <td>${h.trigger}</td>
-            <td><span class="badge ${h.ok ? 'ok' : 'err'}">${h.status}</span></td>
-            <td>${h.message}</td>
-          </tr>
+        list.innerHTML = s.history.slice(0, 8).map(h => `
+          <div class="run-item">
+            <div>
+              <div><b>${h.message}</b></div>
+              <div class="muted">${h.timestamp.replace('T', ' ')} · ${h.trigger}${h.resume ? ' · ' + h.resume : ''}</div>
+            </div>
+            <span class="badge ${h.ok ? 'ok' : 'err'}">${h.status}</span>
+          </div>
         `).join('');
       } else {
-        tbody.innerHTML = '<tr><td colspan="4" class="muted">No runs yet.</td></tr>';
+        list.innerHTML = '<div class="muted">No runs yet.</div>';
       }
 
       const sw = document.getElementById('screenshotWrap');
       if (s.has_screenshot) {
-        sw.innerHTML = `<img class="screenshot" src="/api/screenshot/latest?t=${Date.now()}" alt="Latest Naukri screenshot" />`;
+        const src = `/api/screenshot/latest?t=${Date.now()}`;
+        sw.innerHTML = `<img class="thumb" src="${src}" alt="Latest screenshot" onclick="document.getElementById('modalImg').src='${src}';document.getElementById('imgModal').style.display='grid';" />`;
       }
     }
 
     async function loadSettings() {
       const cfg = await api('/api/settings');
-      document.getElementById('tgTokenStatus').textContent = cfg.telegram_bot_token_set ? '(configured)' : '(not set)';
+      document.getElementById('tgTokenStatus').textContent = cfg.telegram_bot_token_set ? '(saved)' : '';
       document.getElementById('tgChatId').value = cfg.telegram_chat_id || '';
       document.getElementById('smtpHost').value = cfg.smtp_host || '';
       document.getElementById('smtpPort').value = cfg.smtp_port || 587;
       document.getElementById('smtpUser').value = cfg.smtp_user || '';
-      document.getElementById('smtpPassStatus').textContent = cfg.smtp_pass_set ? '(configured)' : '';
+      document.getElementById('smtpPassStatus').textContent = cfg.smtp_pass_set ? '(saved)' : '';
       document.getElementById('alertEmail').value = cfg.alert_email_to || '';
     }
 
     let liveWs = null;
-
     function startLiveStream() {
       if (liveWs && liveWs.readyState <= 1) return;
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -323,9 +360,11 @@
       img.onclick = (e) => {
         if (!liveWs || liveWs.readyState !== 1) return;
         const rect = img.getBoundingClientRect();
-        const x = ((e.clientX - rect.left) / rect.width) * 1260;
-        const y = ((e.clientY - rect.top) / rect.height) * 760;
-        liveWs.send(JSON.stringify({ type: 'click', x, y }));
+        liveWs.send(JSON.stringify({
+          type: 'click',
+          x: ((e.clientX - rect.left) / rect.width) * 1260,
+          y: ((e.clientY - rect.top) / rect.height) * 760,
+        }));
         img.focus();
       };
       img.onwheel = (e) => {
@@ -345,40 +384,37 @@
     }
 
     function stopLiveStream() {
-      if (liveWs) {
-        liveWs.close();
-        liveWs = null;
-      }
+      if (liveWs) { liveWs.close(); liveWs = null; }
     }
 
     function toggleReauthUI(active, mode = 'novnc') {
-      document.getElementById('startReauthBtn').style.display = active ? 'none' : 'inline-block';
-      document.getElementById('saveReauthBtn').style.display = active ? 'inline-block' : 'none';
-      document.getElementById('stopReauthBtn').style.display = active ? 'inline-block' : 'none';
+      document.getElementById('startReauthBtn').classList.toggle('hidden', active);
+      document.getElementById('saveReauthBtn').classList.toggle('hidden', !active);
+      document.getElementById('stopReauthBtn').classList.toggle('hidden', !active);
       const wrap = document.getElementById('novncWrap');
       const frame = document.getElementById('novncFrame');
       const liveWrap = document.getElementById('liveCanvasWrap');
       const keyHint = document.getElementById('liveKeyHint');
       if (active && mode === 'live') {
         wrap.style.display = 'block';
-        frame.style.display = 'none';
+        frame.classList.add('hidden');
         frame.src = 'about:blank';
-        liveWrap.style.display = 'block';
-        keyHint.style.display = 'inline';
+        liveWrap.classList.remove('hidden');
+        keyHint.classList.remove('hidden');
         startLiveStream();
       } else if (active) {
         stopLiveStream();
         wrap.style.display = 'block';
-        liveWrap.style.display = 'none';
-        keyHint.style.display = 'none';
-        frame.style.display = 'block';
+        liveWrap.classList.add('hidden');
+        keyHint.classList.add('hidden');
+        frame.classList.remove('hidden');
         if (!frame.src.includes('/novnc/')) {
           frame.src = '/novnc/vnc_lite.html?path=websockify&scale=true';
         }
       } else {
         stopLiveStream();
         wrap.style.display = 'none';
-        liveWrap.style.display = 'none';
+        liveWrap.classList.add('hidden');
         frame.src = 'about:blank';
       }
     }
@@ -395,14 +431,14 @@
             notify_on_success: document.getElementById('notifySuccess').checked,
           }),
         });
-        toast('Schedule saved.');
+        toast('Schedule updated.');
         await loadStatus();
       } catch (e) { toast(e.message, true); }
     }
 
     async function uploadResume() {
       const inp = document.getElementById('resumeFile');
-      if (!inp.files.length) return toast('Choose a resume file first.', true);
+      if (!inp.files.length) return;
       const fd = new FormData();
       fd.append('file', inp.files[0]);
       try {
@@ -414,7 +450,7 @@
     }
 
     async function runNow() {
-      toast('Running Naukri upload...');
+      toast('Uploading resume to Naukri...');
       document.getElementById('runNowBtn').disabled = true;
       try {
         const res = await api('/api/run-now', { method: 'POST' });
@@ -427,7 +463,7 @@
     }
 
     async function testSession() {
-      toast('Checking Naukri session...');
+      toast('Verifying Naukri session...');
       try {
         const res = await api('/api/test-session', { method: 'POST' });
         toast(res.message, !res.ok);
@@ -458,7 +494,7 @@
       try {
         await api('/api/reauth/stop', { method: 'POST' });
         toggleReauthUI(false);
-        toast('Re-auth browser closed.');
+        toast('Closed.');
       } catch (e) { toast(e.message, true); }
     }
 
@@ -505,7 +541,7 @@
         });
         document.getElementById('tgToken').value = '';
         document.getElementById('smtpPass').value = '';
-        toast('Notification settings saved.');
+        toast('Alert settings saved.');
         await loadSettings();
       } catch (e) { toast(e.message, true); }
     }

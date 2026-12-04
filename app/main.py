@@ -119,8 +119,11 @@ async def execute_upload_job(trigger: str = "scheduled") -> dict[str, Any]:
                     settings=settings,
                 )
             elif settings.notify_on_success:
-                await send_telegram(
-                    f"<b>Naukri Resume Updated</b>\nFile: {resume_path.name}\n{res['message']}",
+                await notify_alert(
+                    "Naukri Resume Updated",
+                    f"File: {resume_path.name}\n{res['message']}",
+                    is_success=True,
+                    screenshot_path=LATEST_SCREENSHOT if LATEST_SCREENSHOT.exists() else None,
                     settings=settings,
                 )
             return res
