@@ -38,7 +38,7 @@ class ReauthManager:
 
     @property
     def mode(self) -> str:
-        return "live" if sys.platform == "win32" else "novnc"
+        return "live"
 
     async def start(self) -> tuple[bool, str]:
         async with self._lock:
@@ -56,47 +56,6 @@ class ReauthManager:
                         stderr=subprocess.DEVNULL,
                     )
                     self._procs.append(xvfb)
-                    await asyncio.sleep(0.8)
-
-                    fluxbox = subprocess.Popen(
-                        ["fluxbox"],
-                        env=env,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                    )
-                    self._procs.append(fluxbox)
-                    await asyncio.sleep(0.4)
-
-                    x11vnc = subprocess.Popen(
-                        [
-                            "x11vnc",
-                            "-display",
-                            DISPLAY,
-                            "-nopw",
-                            "-listen",
-                            "127.0.0.1",
-                            "-rfbport",
-                            str(VNC_PORT),
-                            "-forever",
-                            "-shared",
-                        ],
-                        env=env,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                    )
-                    self._procs.append(x11vnc)
-
-                    websockify = subprocess.Popen(
-                        [
-                            "websockify",
-                            "--web=/usr/share/novnc",
-                            f"127.0.0.1:{NOVNC_PORT}",
-                            f"127.0.0.1:{VNC_PORT}",
-                        ],
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                    )
-                    self._procs.append(websockify)
                     await asyncio.sleep(0.8)
 
                 self._pw = await async_playwright().start()
