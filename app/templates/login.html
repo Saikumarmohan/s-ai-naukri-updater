@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Naukri Resume Updater</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6; --danger: #ef4444; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text); padding: 16px; }
+    .card { width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 28px; box-shadow: 0 20px 40px rgba(0,0,0,.35); }
+    h1 { margin: 0 0 6px; font-size: 1.35rem; }
+    p { margin: 0 0 20px; color: var(--muted); font-size: .9rem; }
+    label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
+    input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: #0f172a; color: var(--text); margin-bottom: 14px; font-size: .95rem; }
+    button { width: 100%; padding: 11px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; font-size: .95rem; cursor: pointer; }
+    button:hover { filter: brightness(1.08); }
+    .alert.error { background: rgba(239,68,68,.15); border: 1px solid var(--danger); color: #fecaca; padding: 10px 12px; border-radius: 8px; font-size: .85rem; margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+  <form class="card" method="post" action="/login">
+    <h1>Naukri Resume Updater</h1>
+    <p>Sign in to manage daily resume uploads.</p>
+    <!--ERROR-->
+    <label for="username">Username</label>
+    <input id="username" name="username" type="text" required autocomplete="username" />
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required autocomplete="current-password" />
+    <button type="submit">Sign In</button>
+  </form>
+</body>
+</html>
