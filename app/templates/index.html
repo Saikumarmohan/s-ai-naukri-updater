@@ -4,263 +4,337 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Naukri Resume Updater</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" />
   <style>
     :root {
-      --bg: #0b1120; --surface: #111827; --surface2: #1e293b; --border: #263244;
-      --text: #f1f5f9; --muted: #94a3b8; --accent: #3b82f6; --green: #22c55e;
-      --red: #ef4444; --amber: #f59e0b;
+      --bg: #0a1929;
+      --paper: #0f243a;
+      --paper2: #132f4c;
+      --border: rgba(194, 224, 255, 0.12);
+      --text: #f3f6f9;
+      --muted: #b2bac2;
+      --primary: #90caf9;
+      --primary-dark: #1976d2;
+      --success: #66bb6a;
+      --warning: #ffa726;
+      --error: #f44336;
+      --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
     }
-    * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px 16px; line-height: 1.45; }
-    .container { max-width: 780px; margin: 0 auto; display: grid; gap: 16px; }
-    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand h1 { margin: 0; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; }
-    .tabs { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 3px; }
-    .tab { background: transparent; color: var(--muted); padding: 6px 14px; border-radius: 7px; font-size: .84rem; font-weight: 600; border: 0; cursor: pointer; }
-    .tab.active { background: var(--surface2); color: var(--text); }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
-    .card-title { font-size: .95rem; font-weight: 600; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: center; }
+    * { box-sizing: border-box; font-family: 'Roboto', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .appbar {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(15, 36, 58, 0.92); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .appbar-title { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.01em; }
+    .container { max-width: 980px; margin: 22px auto; padding: 0 16px 40px; display: grid; gap: 18px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .kpi { background: var(--paper); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); }
+    .kpi-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .kpi-val { font-size: 1.55rem; font-weight: 700; margin-top: 4px; }
+    .paper { background: var(--paper); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow); }
+    .paper-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .h6 { font-size: 1.05rem; font-weight: 600; margin: 0; }
+    .muted { color: var(--muted); font-size: .83rem; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .between { justify-content: space-between; }
-    .muted { color: var(--muted); font-size: .83rem; }
-    .divider { height: 1px; background: var(--border); margin: 14px 0; }
-    label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 5px; }
+    .divider { height: 1px; background: var(--border); margin: 16px 0; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 10px; border-radius: 16px; font-size: .74rem; font-weight: 500;
+    }
+    .chip.ok { background: rgba(102, 187, 106, 0.16); color: #a5d6a7; border: 1px solid rgba(102, 187, 106, 0.4); }
+    .chip.err { background: rgba(244, 67, 54, 0.16); color: #ef9a9a; border: 1px solid rgba(244, 67, 54, 0.4); }
+    .chip.warn { background: rgba(255, 167, 38, 0.16); color: #ffcc80; border: 1px solid rgba(255, 167, 38, 0.4); }
+    .chip.info { background: rgba(144, 202, 249, 0.14); color: var(--primary); border: 1px solid rgba(144, 202, 249, 0.35); }
+    .btn {
+      padding: 7px 15px; border-radius: 8px; font-size: .84rem; font-weight: 500; letter-spacing: .02em;
+      border: 0; cursor: pointer; transition: background .15s, opacity .15s; text-transform: uppercase;
+    }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-contained { background: var(--primary-dark); color: #fff; }
+    .btn-contained:hover { background: #1565c0; }
+    .btn-outlined { background: transparent; color: var(--primary); border: 1px solid rgba(144, 202, 249, 0.5); }
+    .btn-outlined:hover { background: rgba(144, 202, 249, 0.08); }
+    .btn-success { background: #2e7d32; color: #fff; }
+    .btn-danger { background: #c62828; color: #fff; }
+    .btn-danger-out { background: transparent; color: #ef9a9a; border: 1px solid rgba(244, 67, 54, 0.45); }
+    .user-card {
+      background: var(--paper2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px; display: grid; gap: 12px; transition: border-color .15s;
+    }
+    .user-card:hover { border-color: rgba(144, 202, 249, 0.4); }
+    .users-grid { display: grid; gap: 12px; }
+    .switch { position: relative; display: inline-block; width: 42px; height: 22px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; background: #475569; border-radius: 22px; cursor: pointer; transition: .2s; }
+    .slider:before { content: ""; position: absolute; height: 16px; width: 16px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+    .switch input:checked + .slider { background: var(--success); }
+    .switch input:checked + .slider:before { transform: translateX(20px); }
+    .mui-tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 16px; gap: 4px; overflow-x: auto; }
+    .mui-tab {
+      background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted);
+      padding: 10px 16px; font-size: .85rem; font-weight: 500; cursor: pointer; text-transform: uppercase; white-space: nowrap;
+    }
+    .mui-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+    label { display: block; font-size: .78rem; color: var(--muted); margin-bottom: 4px; }
     input[type="text"], input[type="password"], input[type="time"], input[type="number"], input[type="email"], textarea {
-      width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
+      width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
       background: var(--bg); color: var(--text); font-size: .88rem;
     }
-    input:focus, textarea:focus { outline: none; border-color: var(--accent); }
-    button {
-      padding: 8px 14px; border: 0; border-radius: 8px; font-weight: 600; font-size: .85rem;
-      cursor: pointer; background: var(--accent); color: #fff; transition: opacity .15s;
-    }
-    button:hover { opacity: .9; }
-    button:disabled { opacity: .45; cursor: not-allowed; }
-    button.ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
-    button.success { background: #16a34a; }
-    button.danger { background: #dc2626; }
-    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: .74rem; font-weight: 600; }
-    .badge.ok { background: rgba(34,197,94,.14); color: #86efac; border: 1px solid rgba(34,197,94,.35); }
-    .badge.err { background: rgba(239,68,68,.14); color: #fca5a5; border: 1px solid rgba(239,68,68,.35); }
-    .badge.warn { background: rgba(245,158,11,.14); color: #fde68a; border: 1px solid rgba(245,158,11,.35); }
-    .switch { position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0; }
-    .switch input { opacity: 0; width: 0; height: 0; }
-    .slider { position: absolute; inset: 0; background: #334155; border-radius: 24px; cursor: pointer; transition: .2s; }
-    .slider:before { content: ""; position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s; }
-    .switch input:checked + .slider { background: var(--green); }
-    .switch input:checked + .slider:before { transform: translateX(20px); }
+    input:focus, textarea:focus { outline: none; border-color: var(--primary); }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-    .run-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: .84rem; }
-    .run-item:last-child { border-bottom: 0; padding-bottom: 0; }
-    #novncWrap { display: none; margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #000; }
-    #novncFrame { width: 100%; height: 540px; border: 0; display: block; }
-    #toast { position: fixed; bottom: 18px; right: 18px; background: var(--surface2); border: 1px solid var(--border); padding: 10px 15px; border-radius: 10px; font-size: .85rem; display: none; z-index: 999; box-shadow: 0 10px 25px rgba(0,0,0,.45); }
-    details summary { cursor: pointer; color: var(--muted); font-size: .82rem; margin-top: 10px; user-select: none; }
-    .thumb { width: 100%; max-height: 220px; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; margin-top: 10px; }
-    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.8); z-index: 1000; place-items: center; padding: 20px; }
-    .modal img { max-width: 95vw; max-height: 90vh; border-radius: 10px; border: 1px solid var(--border); }
+    .slot-pill {
+      display: inline-flex; align-items: center; gap: 6px; background: var(--bg);
+      border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px;
+    }
+    .slot-pill input[type="time"] { border: 0; padding: 3px 4px; width: auto; background: transparent; }
+    .slot-remove { background: transparent; border: 0; color: #ef9a9a; cursor: pointer; font-size: 1rem; padding: 0 4px; }
+    .run-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: .84rem; }
+    .run-item:last-child { border-bottom: 0; }
+    .thumb { width: 100%; max-height: 240px; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; margin-top: 12px; }
+    #liveWrap { display: none; margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #000; }
+    #toast { position: fixed; bottom: 20px; right: 20px; background: var(--paper2); border: 1px solid var(--border); padding: 11px 16px; border-radius: 8px; font-size: .85rem; display: none; z-index: 999; box-shadow: var(--shadow); }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 1000; place-items: center; padding: 18px; }
+    .modal-box { background: var(--paper); border: 1px solid var(--border); border-radius: 12px; padding: 20px; width: 100%; max-width: 400px; box-shadow: var(--shadow); }
     .hidden { display: none !important; }
+    details summary { cursor: pointer; color: var(--muted); font-size: .82rem; margin-top: 12px; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="brand">
-        <h1>Naukri Resume Updater</h1>
-        <span id="schedPill" class="badge warn">Paused</span>
-      </div>
-      <div class="row">
-        <div class="tabs">
-          <button class="tab active" id="tabBtnOverview" onclick="switchTab('overview')">Overview</button>
-          <button class="tab" id="tabBtnSettings" onclick="switchTab('settings')">Alerts &amp; Setup</button>
-        </div>
-        <button id="runNowBtn" onclick="runNow()">Run Now</button>
-        <form id="logoutForm" method="post" action="/logout" style="margin:0;">
-          <button type="submit" class="ghost">Logout</button>
-        </form>
-      </div>
-    </header>
+  <header class="appbar">
+    <div class="appbar-title">
+      <span>Naukri Resume Updater</span>
+      <span id="queueChip" class="chip info hidden"></span>
+    </div>
+    <div class="row">
+      <button class="btn btn-contained" onclick="openAddUser()">+ Add User</button>
+      <form id="logoutForm" method="post" action="/logout" style="margin:0;">
+        <button type="submit" class="btn btn-outlined">Logout</button>
+      </form>
+    </div>
+  </header>
 
-    <!-- OVERVIEW TAB -->
-    <div id="tabOverview" style="display:grid;gap:16px;">
-      <!-- Schedule & Resume -->
-      <div class="card">
-        <div class="row between">
-          <div>
-            <div style="font-weight:600;font-size:.95rem;">Daily Auto-Upload</div>
-            <div class="muted" id="nextRunInfo">Schedule is paused.</div>
+  <main class="container">
+    <!-- DASHBOARD VIEW -->
+    <section id="dashboardView" style="display:grid;gap:16px;">
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">Total Users</div><div class="kpi-val" id="kpiTotal">0</div></div>
+        <div class="kpi"><div class="kpi-label">Active Schedules</div><div class="kpi-val" id="kpiEnabled" style="color:var(--success);">0</div></div>
+        <div class="kpi"><div class="kpi-label">Valid Sessions</div><div class="kpi-val" id="kpiValid" style="color:var(--primary);">0</div></div>
+        <div class="kpi"><div class="kpi-label">Needs Attention</div><div class="kpi-val" id="kpiAlert" style="color:var(--warning);">0</div></div>
+      </div>
+
+      <div class="paper">
+        <div class="paper-header">
+          <h2 class="h6">Profiles</h2>
+          <span class="muted" id="tzLabel">Asia/Kolkata · Missed runs auto-catch up on startup</span>
+        </div>
+        <div class="users-grid" id="usersList">
+          <div class="muted">Loading profiles...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- USER DETAIL VIEW -->
+    <section id="detailView" class="hidden" style="display:grid;gap:16px;">
+      <div class="paper">
+        <div class="paper-header" style="margin-bottom:8px;">
+          <div class="row">
+            <button class="btn btn-outlined" onclick="backToDashboard()">← Dashboard</button>
+            <h2 class="h6" id="detailTitle">Profile</h2>
+            <span id="detailAuthChip" class="chip warn">Unknown</span>
           </div>
           <div class="row">
-            <input type="time" id="schedTime" value="09:05" style="width:auto;" onchange="saveSchedule()" />
-            <label class="switch" title="Turn daily auto-upload ON or OFF">
-              <input type="checkbox" id="enabledToggle" onchange="saveSchedule()" />
-              <span class="slider"></span>
-            </label>
+            <button class="btn btn-contained" id="detailRunBtn" onclick="runUserNow(currentUserId)">Run Now</button>
+            <button class="btn btn-danger-out" onclick="deleteCurrentUser()">Delete</button>
           </div>
         </div>
 
-        <div class="divider"></div>
-
-        <div class="row between">
-          <div>
-            <div style="font-weight:600;font-size:.95rem;">Active Resume</div>
-            <div class="muted" id="resumeInfo">No resume uploaded yet.</div>
-          </div>
-          <div>
-            <input type="file" id="resumeFile" accept=".pdf,.doc,.docx" class="hidden" onchange="uploadResume()" />
-            <button class="ghost" onclick="document.getElementById('resumeFile').click()">Upload / Replace</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Naukri Session -->
-      <div class="card">
-        <div class="row between" style="margin-bottom:10px;">
-          <div>
-            <div style="font-weight:600;font-size:.95rem;">Naukri Session</div>
-            <div class="muted" id="authMeta">Checking session...</div>
-          </div>
-          <span id="authBadge" class="badge warn">Unknown</span>
-        </div>
-        <div class="row">
-          <button id="startReauthBtn" onclick="startReauth()">Refresh Login</button>
-          <button id="saveReauthBtn" class="success hidden" onclick="saveReauth()">Save Session &amp; Close</button>
-          <button id="stopReauthBtn" class="danger hidden" onclick="stopReauth()">Cancel</button>
-          <button class="ghost" onclick="testSession()">Verify Session</button>
+        <div class="mui-tabs">
+          <button class="mui-tab active" data-tab="schedule" onclick="switchDetailTab('schedule')">Schedule &amp; Resume</button>
+          <button class="mui-tab" data-tab="session" onclick="switchDetailTab('session')">Session &amp; Login</button>
+          <button class="mui-tab" data-tab="alerts" onclick="switchDetailTab('alerts')">Alerts</button>
+          <button class="mui-tab" data-tab="history" onclick="switchDetailTab('history')">History</button>
         </div>
 
-        <div id="novncWrap">
-          <div style="padding:8px 12px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:.82rem;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <span>Log in to Naukri below, then click <b>Save Session &amp; Close</b>.</span>
-            <span id="liveKeyHint" class="muted hidden">Click an input field, then type normally.</span>
+        <!-- TAB: SCHEDULE & RESUME -->
+        <div id="dtab-schedule">
+          <div class="grid2" style="margin-bottom:14px;">
+            <div>
+              <label for="uName">Profile Name</label>
+              <input type="text" id="uName" />
+            </div>
+            <div class="row between" style="padding-top:18px;">
+              <span style="font-size:.9rem;font-weight:500;">Enable Daily Auto-Upload</span>
+              <label class="switch">
+                <input type="checkbox" id="uEnabled" />
+                <span class="slider"></span>
+              </label>
+            </div>
           </div>
-          <iframe id="novncFrame" src="about:blank"></iframe>
-          <div id="liveCanvasWrap" class="hidden" style="background:#000;text-align:center;">
+
+          <div style="margin-bottom:14px;">
+            <label>Daily Update Times (up to 3 per day, IST)</label>
+            <div class="row" id="slotsContainer"></div>
+            <button class="btn btn-outlined" id="addSlotBtn" style="margin-top:8px;" onclick="addSlot()">+ Add Time</button>
+          </div>
+
+          <div class="grid2" style="margin-bottom:14px;">
+            <div>
+              <label for="uJitter">Random Jitter (minutes)</label>
+              <input type="number" id="uJitter" min="0" max="120" value="15" />
+            </div>
+            <div class="row" style="padding-top:20px;">
+              <label style="display:flex;align-items:center;gap:8px;margin:0;color:var(--text);cursor:pointer;">
+                <input type="checkbox" id="uNotifySuccess" /> Notify on daily success too
+              </label>
+            </div>
+          </div>
+
+          <button class="btn btn-contained" onclick="saveUserSchedule()">Save Schedule</button>
+
+          <div class="divider"></div>
+
+          <div class="row between">
+            <div>
+              <div style="font-weight:500;font-size:.95rem;">Active Resume</div>
+              <div class="muted" id="uResumeInfo">No resume uploaded yet.</div>
+            </div>
+            <div>
+              <input type="file" id="uResumeFile" accept=".pdf,.doc,.docx" class="hidden" onchange="uploadUserResume()" />
+              <button class="btn btn-outlined" onclick="document.getElementById('uResumeFile').click()">Upload / Replace Resume</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: SESSION & LOGIN -->
+        <div id="dtab-session" class="hidden">
+          <div class="muted" id="uAuthMeta" style="margin-bottom:12px;">Checking session...</div>
+          <div class="row">
+            <button class="btn btn-contained" id="startReauthBtn" onclick="startReauth()">Refresh Login (Live Screen)</button>
+            <button class="btn btn-success hidden" id="saveReauthBtn" onclick="saveReauth()">Save Session &amp; Close</button>
+            <button class="btn btn-danger hidden" id="stopReauthBtn" onclick="stopReauth()">Cancel</button>
+            <button class="btn btn-outlined" onclick="verifyUserSession()">Verify Session</button>
+          </div>
+
+          <div id="liveWrap">
+            <div style="padding:8px 12px;background:var(--paper2);border-bottom:1px solid var(--border);font-size:.82rem;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span>Log in to Naukri below, then click <b>Save Session &amp; Close</b>.</span>
+              <span class="muted">Click any field and type normally.</span>
+            </div>
             <img id="liveScreenImg" tabindex="0" alt="Live browser screen" style="max-width:100%;height:auto;cursor:pointer;outline:none;display:block;margin:0 auto;" />
           </div>
+
+          <details>
+            <summary>Quick import via cURL or Cookie-Editor JSON</summary>
+            <div style="margin-top:10px;display:grid;gap:8px;">
+              <textarea id="curlCmd" rows="3" placeholder="Paste 'Copy as cURL (bash)' from DevTools on naukri.com..."></textarea>
+              <div><button class="btn btn-outlined" onclick="importCurl()">Import cURL</button></div>
+              <textarea id="cookiesJson" rows="2" placeholder="Or paste Cookie-Editor JSON array..."></textarea>
+              <div><button class="btn btn-outlined" onclick="importCookies()">Import Cookies JSON</button></div>
+            </div>
+          </details>
         </div>
 
-        <details>
-          <summary>Quick import via cURL or Cookie JSON</summary>
-          <div style="margin-top:10px;display:grid;gap:8px;">
-            <textarea id="curlCmd" rows="3" placeholder="Paste 'Copy as cURL (bash)' from browser DevTools on naukri.com..."></textarea>
+        <!-- TAB: ALERTS -->
+        <div id="dtab-alerts" class="hidden">
+          <div class="row between" style="margin-bottom:8px;">
+            <span style="font-weight:500;">Telegram Alerts</span>
+            <button class="btn btn-outlined" onclick="testTelegram()">Test Telegram</button>
+          </div>
+          <div class="grid2" style="margin-bottom:14px;">
+            <div>
+              <label for="tgToken">Bot Token <span id="tgTokenNote" class="muted"></span></label>
+              <input type="password" id="tgToken" placeholder="Leave blank to use homelab default" />
+            </div>
+            <div>
+              <label for="tgChatId">Chat ID <span id="tgChatNote" class="muted"></span></label>
+              <input type="text" id="tgChatId" placeholder="Leave blank to use homelab default" />
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="row between" style="margin-bottom:8px;">
+            <span style="font-weight:500;">Email Alerts (SMTP)</span>
             <div class="row">
-              <button class="ghost" onclick="importCurl()">Import cURL</button>
-            </div>
-            <textarea id="cookiesJson" rows="2" placeholder="Or paste Cookie-Editor JSON array..."></textarea>
-            <div class="row">
-              <button class="ghost" onclick="importCookies()">Import Cookies JSON</button>
+              <button class="btn btn-outlined" onclick="fillGmailPreset()">Gmail Preset</button>
+              <button class="btn btn-outlined" onclick="testEmail()">Test Email</button>
             </div>
           </div>
-        </details>
-      </div>
-
-      <!-- Recent Runs & Screenshot -->
-      <div class="card">
-        <div class="card-title">
-          <span>Recent Activity</span>
-          <span class="muted" id="lastStatusMeta"></span>
-        </div>
-        <div id="historyList"><div class="muted">No runs yet.</div></div>
-        <div id="screenshotWrap"></div>
-      </div>
-    </div>
-
-    <!-- ALERTS & SETUP TAB -->
-    <div id="tabSettings" class="hidden" style="display:grid;gap:16px;">
-      <div class="card">
-        <div class="card-title">Telegram Alerts <button class="ghost" onclick="testTelegram()">Test</button></div>
-        <div class="grid2">
-          <div>
-            <label for="tgToken">Bot Token <span id="tgTokenStatus" class="muted"></span></label>
-            <input type="password" id="tgToken" placeholder="Leave blank to keep existing" />
-          </div>
-          <div>
-            <label for="tgChatId">Chat ID</label>
-            <input type="text" id="tgChatId" placeholder="e.g. 123456789" />
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title">
-          <span>Email Alerts (SMTP)</span>
-          <div class="row">
-            <button class="ghost" onclick="fillGmailPreset()">Gmail Preset</button>
-            <button class="ghost" onclick="testEmail()">Test</button>
-          </div>
-        </div>
-        <div class="grid2">
-          <div>
-            <label for="alertEmail">Alert Email To</label>
-            <input type="email" id="alertEmail" placeholder="you@example.com" />
-          </div>
-          <div>
-            <label for="smtpUser">SMTP Username</label>
-            <input type="text" id="smtpUser" placeholder="you@gmail.com" />
-          </div>
-          <div>
-            <label for="smtpPass">SMTP App Password <span id="smtpPassStatus" class="muted"></span></label>
-            <input type="password" id="smtpPass" placeholder="Leave blank to keep existing" />
-          </div>
-          <div class="row" style="gap:8px;">
-            <div style="flex:2;">
-              <label for="smtpHost">SMTP Host</label>
-              <input type="text" id="smtpHost" placeholder="smtp.gmail.com" />
+          <div class="grid2" style="margin-bottom:14px;">
+            <div>
+              <label for="alertEmail">Alert Email To</label>
+              <input type="email" id="alertEmail" placeholder="you@example.com" />
             </div>
-            <div style="flex:1;">
-              <label for="smtpPort">Port</label>
-              <input type="number" id="smtpPort" value="587" />
+            <div>
+              <label for="smtpUser">SMTP Username</label>
+              <input type="text" id="smtpUser" placeholder="you@gmail.com" />
+            </div>
+            <div>
+              <label for="smtpPass">SMTP App Password <span id="smtpPassNote" class="muted"></span></label>
+              <input type="password" id="smtpPass" placeholder="Leave blank to keep existing" />
+            </div>
+            <div class="row" style="gap:8px;">
+              <div style="flex:2;">
+                <label for="smtpHost">SMTP Host</label>
+                <input type="text" id="smtpHost" placeholder="smtp.gmail.com" />
+              </div>
+              <div style="flex:1;">
+                <label for="smtpPort">Port</label>
+                <input type="number" id="smtpPort" value="587" />
+              </div>
             </div>
           </div>
+
+          <button class="btn btn-contained" onclick="saveUserAlerts()">Save Alert Settings</button>
+        </div>
+
+        <!-- TAB: HISTORY -->
+        <div id="dtab-history" class="hidden">
+          <div id="uHistoryList"><div class="muted">No runs yet.</div></div>
+          <div id="uScreenshotWrap"></div>
         </div>
       </div>
+    </section>
+  </main>
 
-      <div class="card">
-        <div class="card-title">Schedule Options</div>
-        <div class="row between">
-          <label style="display:flex;align-items:center;gap:8px;margin:0;color:var(--text);cursor:pointer;">
-            <input type="checkbox" id="notifySuccess" onchange="saveSchedule()" /> Send Telegram &amp; Email on daily success too
-          </label>
-          <div class="row">
-            <label for="jitterMin" style="margin:0;">Jitter (mins)</label>
-            <input type="number" id="jitterMin" min="0" max="120" value="15" style="width:74px;" onchange="saveSchedule()" />
-          </div>
-        </div>
-        <div class="divider"></div>
-        <button onclick="saveNotifications()">Save Alert Settings</button>
+  <!-- ADD USER MODAL -->
+  <div class="modal" id="addUserModal">
+    <div class="modal-box">
+      <h3 class="h6" style="margin-bottom:12px;">Add New Profile</h3>
+      <label for="newUserName">Name (e.g. Friend / Rahul)</label>
+      <input type="text" id="newUserName" placeholder="Enter name" style="margin-bottom:14px;" />
+      <div class="row between">
+        <button class="btn btn-outlined" onclick="closeAddUser()">Cancel</button>
+        <button class="btn btn-contained" onclick="createUser()">Create</button>
       </div>
     </div>
   </div>
 
+  <!-- SCREENSHOT ZOOM MODAL -->
   <div class="modal" id="imgModal" onclick="this.style.display='none'">
-    <img id="modalImg" src="" alt="Full screenshot" />
+    <img id="modalImg" src="" alt="Screenshot" style="max-width:95vw;max-height:90vh;border-radius:10px;border:1px solid var(--border);" />
   </div>
+
   <div id="toast"></div>
 
   <script>
+    let currentUserId = null;
+    let currentSlots = ['09:05'];
+    let liveWs = null;
+
     function toast(msg, isErr = false) {
       const el = document.getElementById('toast');
       el.textContent = msg;
-      el.style.borderColor = isErr ? '#ef4444' : '#22c55e';
+      el.style.borderColor = isErr ? '#f44336' : '#66bb6a';
       el.style.display = 'block';
       clearTimeout(window._toastTimer);
       window._toastTimer = setTimeout(() => el.style.display = 'none', 4000);
-    }
-
-    function switchTab(tab) {
-      const isOverview = tab === 'overview';
-      document.getElementById('tabOverview').classList.toggle('hidden', !isOverview);
-      document.getElementById('tabSettings').classList.toggle('hidden', isOverview);
-      document.getElementById('tabBtnOverview').classList.toggle('active', isOverview);
-      document.getElementById('tabBtnSettings').classList.toggle('active', !isOverview);
-    }
-
-    function fillGmailPreset() {
-      document.getElementById('smtpHost').value = 'smtp.gmail.com';
-      document.getElementById('smtpPort').value = '587';
-      toast('Filled Gmail SMTP host & port. Use a Google App Password.');
     }
 
     async function api(url, opts = {}) {
@@ -271,79 +345,271 @@
       return data;
     }
 
-    async function loadStatus() {
-      const s = await api('/api/status');
-      if (s.disable_auth) {
-        const lf = document.getElementById('logoutForm');
-        if (lf) lf.classList.add('hidden');
+    function authChipHtml(status, hasSession) {
+      if (status === 'valid') return '<span class="chip ok">Active</span>';
+      if (status === 'expired') return '<span class="chip err">Needs Login</span>';
+      return `<span class="chip warn">${hasSession ? 'Saved' : 'Not Set'}</span>`;
+    }
+
+    async function loadDashboard() {
+      const d = await api('/api/dashboard');
+      if (d.disable_auth) document.getElementById('logoutForm').classList.add('hidden');
+      document.getElementById('tzLabel').textContent = `${d.timezone} · Missed runs auto-catch up on startup`;
+
+      const qc = document.getElementById('queueChip');
+      if (d.running_user_id || d.queued_count > 0) {
+        qc.classList.remove('hidden');
+        qc.textContent = d.running_user_id ? `Running: ${d.running_user_id} (Queue: ${d.queued_count})` : `Queued: ${d.queued_count}`;
+      } else {
+        qc.classList.add('hidden');
       }
 
-      document.getElementById('enabledToggle').checked = s.enabled;
-      document.getElementById('schedTime').value = s.schedule_time;
-      document.getElementById('jitterMin').value = s.jitter_minutes;
-      document.getElementById('notifySuccess').checked = s.notify_on_success;
+      const users = d.users || [];
+      document.getElementById('kpiTotal').textContent = users.length;
+      document.getElementById('kpiEnabled').textContent = users.filter(u => u.enabled).length;
+      document.getElementById('kpiValid').textContent = users.filter(u => u.last_auth_status === 'valid').length;
+      document.getElementById('kpiAlert').textContent = users.filter(u => u.last_auth_status === 'expired' || u.last_run_ok === false).length;
 
-      const pill = document.getElementById('schedPill');
-      pill.className = `badge ${s.enabled ? 'ok' : 'warn'}`;
-      pill.textContent = s.is_running ? 'Running...' : (s.enabled ? 'Auto ON' : 'Paused');
+      const list = document.getElementById('usersList');
+      if (!users.length) {
+        list.innerHTML = '<div class="muted">No profiles yet. Click + Add User to start.</div>';
+        return;
+      }
 
-      document.getElementById('nextRunInfo').textContent = s.enabled && s.next_run
-        ? `Next run: ${s.next_run.replace('T', ' ')} (${s.timezone})`
-        : 'Auto-upload is paused.';
-      document.getElementById('runNowBtn').disabled = s.is_running;
+      list.innerHTML = users.map(u => `
+        <div class="user-card">
+          <div class="row between">
+            <div class="row">
+              <strong style="font-size:1rem;">${u.name}</strong>
+              ${authChipHtml(u.last_auth_status, u.has_saved_session)}
+              ${u.last_run_ok === true ? '<span class="chip ok">Last OK</span>' : (u.last_run_ok === false ? '<span class="chip err">Last Failed</span>' : '')}
+            </div>
+            <div class="row">
+              <label class="switch" title="Enable/Disable schedule">
+                <input type="checkbox" ${u.enabled ? 'checked' : ''} onchange="quickToggle('${u.id}', this.checked)" />
+                <span class="slider"></span>
+              </label>
+              <button class="btn btn-outlined" onclick="runUserNow('${u.id}')">Run Now</button>
+              <button class="btn btn-contained" onclick="openUser('${u.id}')">Manage</button>
+            </div>
+          </div>
+          <div class="row between muted" style="font-size:.81rem;">
+            <span>Resume: <b>${u.resume ? u.resume.filename : 'None'}</b></span>
+            <span>Times (${u.schedule_times.length}/3): <b>${u.schedule_times.join(', ')}</b></span>
+            <span>Next: <b>${u.next_run ? u.next_run.replace('T', ' ') : 'Paused'}</b></span>
+          </div>
+          ${u.last_run_message ? `<div class="muted" style="font-size:.79rem;">Last: ${u.last_run_at ? u.last_run_at.replace('T', ' ') + ' — ' : ''}${u.last_run_message}</div>` : ''}
+        </div>
+      `).join('');
+    }
 
-      const rEl = document.getElementById('resumeInfo');
-      rEl.innerHTML = s.resume
-        ? `<b>${s.resume.filename}</b> · ${s.resume.size_kb} KB`
+    async function quickToggle(uid, enabled) {
+      try {
+        const u = await api(`/api/users/${uid}`);
+        await api(`/api/users/${uid}/schedule`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: u.name,
+            enabled,
+            schedule_times: u.schedule_times,
+            jitter_minutes: u.jitter_minutes,
+            notify_on_success: u.notify_on_success,
+          }),
+        });
+        toast(`${u.name}: ${enabled ? 'Enabled' : 'Paused'}`);
+        await loadDashboard();
+      } catch (e) { toast(e.message, true); await loadDashboard(); }
+    }
+
+    function openAddUser() {
+      document.getElementById('newUserName').value = '';
+      document.getElementById('addUserModal').style.display = 'grid';
+      document.getElementById('newUserName').focus();
+    }
+    function closeAddUser() { document.getElementById('addUserModal').style.display = 'none'; }
+
+    async function createUser() {
+      const name = document.getElementById('newUserName').value.trim();
+      if (!name) return toast('Enter a name.', true);
+      try {
+        const res = await api('/api/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name }),
+        });
+        closeAddUser();
+        toast(`Created ${res.user.name}`);
+        await loadDashboard();
+        openUser(res.user.id);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function openUser(uid) {
+      currentUserId = uid;
+      document.getElementById('dashboardView').classList.add('hidden');
+      document.getElementById('detailView').classList.remove('hidden');
+      switchDetailTab('schedule');
+      await refreshUserDetail();
+    }
+
+    function backToDashboard() {
+      stopLiveStream();
+      currentUserId = null;
+      document.getElementById('detailView').classList.add('hidden');
+      document.getElementById('dashboardView').classList.remove('hidden');
+      loadDashboard();
+    }
+
+    function switchDetailTab(tab) {
+      document.querySelectorAll('.mui-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      ['schedule', 'session', 'alerts', 'history'].forEach(t => {
+        document.getElementById(`dtab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+    }
+
+    function renderSlots() {
+      const c = document.getElementById('slotsContainer');
+      c.innerHTML = currentSlots.map((t, idx) => `
+        <div class="slot-pill">
+          <input type="time" value="${t}" onchange="currentSlots[${idx}] = this.value" />
+          ${currentSlots.length > 1 ? `<button class="slot-remove" onclick="removeSlot(${idx})" title="Remove">×</button>` : ''}
+        </div>
+      `).join('');
+      document.getElementById('addSlotBtn').disabled = currentSlots.length >= 3;
+    }
+
+    function addSlot() {
+      if (currentSlots.length >= 3) return;
+      const defaults = ['09:05', '13:30', '18:15'];
+      const next = defaults.find(d => !currentSlots.includes(d)) || '15:00';
+      currentSlots.push(next);
+      renderSlots();
+    }
+
+    function removeSlot(idx) {
+      if (currentSlots.length <= 1) return;
+      currentSlots.splice(idx, 1);
+      renderSlots();
+    }
+
+    async function refreshUserDetail() {
+      if (!currentUserId) return;
+      const [u, dash] = await Promise.all([api(`/api/users/${currentUserId}`), api('/api/dashboard')]);
+
+      document.getElementById('detailTitle').textContent = u.name;
+      document.getElementById('detailAuthChip').outerHTML = authChipHtml(u.last_auth_status, u.has_saved_session).replace('class="chip', 'id="detailAuthChip" class="chip');
+
+      document.getElementById('uName').value = u.name;
+      document.getElementById('uEnabled').checked = u.enabled;
+      currentSlots = [...(u.schedule_times || ['09:05'])];
+      renderSlots();
+      document.getElementById('uJitter').value = u.jitter_minutes;
+      document.getElementById('uNotifySuccess').checked = u.notify_on_success;
+
+      document.getElementById('uResumeInfo').innerHTML = u.resume
+        ? `<b>${u.resume.filename}</b> (${u.resume.size_kb} KB)`
         : 'No resume uploaded yet.';
 
-      const badge = document.getElementById('authBadge');
-      if (s.last_auth_status === 'valid') {
-        badge.className = 'badge ok'; badge.textContent = 'Active';
-      } else if (s.last_auth_status === 'expired') {
-        badge.className = 'badge err'; badge.textContent = 'Needs Login';
-      } else {
-        badge.className = 'badge warn'; badge.textContent = s.has_saved_session ? 'Saved' : 'Not Set';
-      }
-      document.getElementById('authMeta').textContent =
-        `${s.last_profile_name ? s.last_profile_name + ' · ' : ''}Checked: ${s.last_auth_checked_at ? s.last_auth_checked_at.replace('T', ' ') : 'Never'}`;
+      document.getElementById('uAuthMeta').textContent =
+        `${u.last_profile_name ? u.last_profile_name + ' · ' : ''}Checked: ${u.last_auth_checked_at ? u.last_auth_checked_at.replace('T', ' ') : 'Never'}`;
 
-      toggleReauthUI(s.reauth_active, s.reauth_mode);
+      const isReauthThis = dash.reauth_active && dash.reauth_user_id === currentUserId;
+      toggleReauthUI(isReauthThis);
 
-      const list = document.getElementById('historyList');
-      if (s.history && s.history.length) {
-        list.innerHTML = s.history.slice(0, 8).map(h => `
+      const s = u.settings || {};
+      document.getElementById('tgTokenNote').textContent = s.telegram_bot_token_set ? '(custom saved)' : (s.telegram_bot_token_global ? '(using homelab default)' : '');
+      document.getElementById('tgChatNote').textContent = s.telegram_chat_id_global ? `(default: ${s.telegram_chat_id_global})` : '';
+      document.getElementById('tgChatId').value = s.telegram_chat_id || '';
+      document.getElementById('smtpHost').value = s.smtp_host || '';
+      document.getElementById('smtpPort').value = s.smtp_port || 587;
+      document.getElementById('smtpUser').value = s.smtp_user || '';
+      document.getElementById('smtpPassNote').textContent = s.smtp_pass_set ? '(saved)' : '';
+      document.getElementById('alertEmail').value = s.alert_email_to || '';
+
+      const hl = document.getElementById('uHistoryList');
+      if (u.history && u.history.length) {
+        hl.innerHTML = u.history.slice(0, 10).map(h => `
           <div class="run-item">
             <div>
               <div><b>${h.message}</b></div>
               <div class="muted">${h.timestamp.replace('T', ' ')} · ${h.trigger}${h.resume ? ' · ' + h.resume : ''}</div>
             </div>
-            <span class="badge ${h.ok ? 'ok' : 'err'}">${h.status}</span>
+            <span class="chip ${h.ok ? 'ok' : 'err'}">${h.status}</span>
           </div>
         `).join('');
       } else {
-        list.innerHTML = '<div class="muted">No runs yet.</div>';
+        hl.innerHTML = '<div class="muted">No runs yet.</div>';
       }
 
-      const sw = document.getElementById('screenshotWrap');
-      if (s.has_screenshot) {
-        const src = `/api/screenshot/latest?t=${Date.now()}`;
+      const sw = document.getElementById('uScreenshotWrap');
+      if (u.has_screenshot) {
+        const src = `/api/users/${currentUserId}/screenshot/latest?t=${Date.now()}`;
         sw.innerHTML = `<img class="thumb" src="${src}" alt="Latest screenshot" onclick="document.getElementById('modalImg').src='${src}';document.getElementById('imgModal').style.display='grid';" />`;
+      } else {
+        sw.innerHTML = '';
       }
     }
 
-    async function loadSettings() {
-      const cfg = await api('/api/settings');
-      document.getElementById('tgTokenStatus').textContent = cfg.telegram_bot_token_set ? '(saved)' : '';
-      document.getElementById('tgChatId').value = cfg.telegram_chat_id || '';
-      document.getElementById('smtpHost').value = cfg.smtp_host || '';
-      document.getElementById('smtpPort').value = cfg.smtp_port || 587;
-      document.getElementById('smtpUser').value = cfg.smtp_user || '';
-      document.getElementById('smtpPassStatus').textContent = cfg.smtp_pass_set ? '(saved)' : '';
-      document.getElementById('alertEmail').value = cfg.alert_email_to || '';
+    async function saveUserSchedule() {
+      try {
+        await api(`/api/users/${currentUserId}/schedule`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: document.getElementById('uName').value,
+            enabled: document.getElementById('uEnabled').checked,
+            schedule_times: currentSlots,
+            jitter_minutes: parseInt(document.getElementById('uJitter').value || '0', 10),
+            notify_on_success: document.getElementById('uNotifySuccess').checked,
+          }),
+        });
+        toast('Schedule saved.');
+        await refreshUserDetail();
+      } catch (e) { toast(e.message, true); }
     }
 
-    let liveWs = null;
+    async function uploadUserResume() {
+      const inp = document.getElementById('uResumeFile');
+      if (!inp.files.length) return;
+      const fd = new FormData();
+      fd.append('file', inp.files[0]);
+      try {
+        const res = await api(`/api/users/${currentUserId}/resume`, { method: 'POST', body: fd });
+        toast(`Uploaded ${res.filename} (${res.size_kb} KB)`);
+        inp.value = '';
+        await refreshUserDetail();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function runUserNow(uid) {
+      toast('Running resume upload...');
+      try {
+        const res = await api(`/api/users/${uid}/run-now`, { method: 'POST' });
+        toast(res.message, !res.ok);
+        if (currentUserId === uid) await refreshUserDetail();
+        else await loadDashboard();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function deleteCurrentUser() {
+      if (!confirm('Delete this profile and all its saved data?')) return;
+      try {
+        await api(`/api/users/${currentUserId}`, { method: 'DELETE' });
+        toast('Profile deleted.');
+        backToDashboard();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function verifyUserSession() {
+      toast('Verifying Naukri session...');
+      try {
+        const res = await api(`/api/users/${currentUserId}/test-session`, { method: 'POST' });
+        toast(res.message, !res.ok);
+        await refreshUserDetail();
+      } catch (e) { toast(e.message, true); }
+    }
+
     function startLiveStream() {
       if (liveWs && liveWs.readyState <= 1) return;
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -387,96 +653,21 @@
       if (liveWs) { liveWs.close(); liveWs = null; }
     }
 
-    function toggleReauthUI(active, mode = 'novnc') {
+    function toggleReauthUI(active) {
       document.getElementById('startReauthBtn').classList.toggle('hidden', active);
       document.getElementById('saveReauthBtn').classList.toggle('hidden', !active);
       document.getElementById('stopReauthBtn').classList.toggle('hidden', !active);
-      const wrap = document.getElementById('novncWrap');
-      const frame = document.getElementById('novncFrame');
-      const liveWrap = document.getElementById('liveCanvasWrap');
-      const keyHint = document.getElementById('liveKeyHint');
-      if (active && mode === 'live') {
-        wrap.style.display = 'block';
-        frame.classList.add('hidden');
-        frame.src = 'about:blank';
-        liveWrap.classList.remove('hidden');
-        keyHint.classList.remove('hidden');
-        startLiveStream();
-      } else if (active) {
-        stopLiveStream();
-        wrap.style.display = 'block';
-        liveWrap.classList.add('hidden');
-        keyHint.classList.add('hidden');
-        frame.classList.remove('hidden');
-        if (!frame.src.includes('/novnc/')) {
-          frame.src = '/novnc/vnc_lite.html?path=websockify&scale=true';
-        }
-      } else {
-        stopLiveStream();
-        wrap.style.display = 'none';
-        liveWrap.classList.add('hidden');
-        frame.src = 'about:blank';
-      }
-    }
-
-    async function saveSchedule() {
-      try {
-        await api('/api/schedule', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            enabled: document.getElementById('enabledToggle').checked,
-            schedule_time: document.getElementById('schedTime').value,
-            jitter_minutes: parseInt(document.getElementById('jitterMin').value || '0', 10),
-            notify_on_success: document.getElementById('notifySuccess').checked,
-          }),
-        });
-        toast('Schedule updated.');
-        await loadStatus();
-      } catch (e) { toast(e.message, true); }
-    }
-
-    async function uploadResume() {
-      const inp = document.getElementById('resumeFile');
-      if (!inp.files.length) return;
-      const fd = new FormData();
-      fd.append('file', inp.files[0]);
-      try {
-        const res = await api('/api/resume', { method: 'POST', body: fd });
-        toast(`Uploaded ${res.filename} (${res.size_kb} KB)`);
-        inp.value = '';
-        await loadStatus();
-      } catch (e) { toast(e.message, true); }
-    }
-
-    async function runNow() {
-      toast('Uploading resume to Naukri...');
-      document.getElementById('runNowBtn').disabled = true;
-      try {
-        const res = await api('/api/run-now', { method: 'POST' });
-        toast(res.message, !res.ok);
-        await loadStatus();
-      } catch (e) {
-        toast(e.message, true);
-        await loadStatus();
-      }
-    }
-
-    async function testSession() {
-      toast('Verifying Naukri session...');
-      try {
-        const res = await api('/api/test-session', { method: 'POST' });
-        toast(res.message, !res.ok);
-        await loadStatus();
-      } catch (e) { toast(e.message, true); }
+      document.getElementById('liveWrap').style.display = active ? 'block' : 'none';
+      if (active) startLiveStream();
+      else stopLiveStream();
     }
 
     async function startReauth() {
       toast('Starting live browser...');
       try {
-        const res = await api('/api/reauth/start', { method: 'POST' });
+        const res = await api(`/api/users/${currentUserId}/reauth/start`, { method: 'POST' });
         toast(res.message, !res.ok);
-        toggleReauthUI(res.active, res.mode);
+        toggleReauthUI(res.active);
       } catch (e) { toast(e.message, true); }
     }
 
@@ -486,7 +677,7 @@
         const res = await api('/api/reauth/save', { method: 'POST' });
         toast(res.message, !res.ok);
         toggleReauthUI(false);
-        await loadStatus();
+        await refreshUserDetail();
       } catch (e) { toast(e.message, true); }
     }
 
@@ -500,33 +691,39 @@
 
     async function importCurl() {
       try {
-        const res = await api('/api/import-curl', {
+        const res = await api(`/api/users/${currentUserId}/import-curl`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ curl_command: document.getElementById('curlCmd').value }),
         });
         toast(res.message);
         document.getElementById('curlCmd').value = '';
-        await loadStatus();
+        await refreshUserDetail();
       } catch (e) { toast(e.message, true); }
     }
 
     async function importCookies() {
       try {
-        const res = await api('/api/import-cookies', {
+        const res = await api(`/api/users/${currentUserId}/import-cookies`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ cookies_json: document.getElementById('cookiesJson').value }),
         });
         toast(res.message);
         document.getElementById('cookiesJson').value = '';
-        await loadStatus();
+        await refreshUserDetail();
       } catch (e) { toast(e.message, true); }
     }
 
-    async function saveNotifications() {
+    function fillGmailPreset() {
+      document.getElementById('smtpHost').value = 'smtp.gmail.com';
+      document.getElementById('smtpPort').value = '587';
+      toast('Filled Gmail SMTP host & port.');
+    }
+
+    async function saveUserAlerts() {
       try {
-        await api('/api/settings', {
+        await api(`/api/users/${currentUserId}/settings`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -542,26 +739,25 @@
         document.getElementById('tgToken').value = '';
         document.getElementById('smtpPass').value = '';
         toast('Alert settings saved.');
-        await loadSettings();
+        await refreshUserDetail();
       } catch (e) { toast(e.message, true); }
     }
 
     async function testTelegram() {
       try {
-        const res = await api('/api/test-telegram', { method: 'POST' });
+        const res = await api(`/api/users/${currentUserId}/test-telegram`, { method: 'POST' });
         toast(res.message, !res.ok);
       } catch (e) { toast(e.message, true); }
     }
 
     async function testEmail() {
       try {
-        const res = await api('/api/test-email', { method: 'POST' });
+        const res = await api(`/api/users/${currentUserId}/test-email`, { method: 'POST' });
         toast(res.message, !res.ok);
       } catch (e) { toast(e.message, true); }
     }
 
-    loadStatus();
-    loadSettings();
+    loadDashboard();
   </script>
 </body>
 </html>

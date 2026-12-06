@@ -5,19 +5,18 @@ from email.message import EmailMessage
 from pathlib import Path
 import httpx
 
-from .config import APP_BASE_URL, AppSettings, load_settings
+from .config import APP_BASE_URL, UserProfile, get_user
 
 logger = logging.getLogger("naukri-updater.notifications")
 
 
 async def send_telegram(
     text: str,
-    settings: AppSettings | None = None,
+    user: UserProfile,
     photo_path: Path | None = None,
 ) -> tuple[bool, str]:
-    s = settings or load_settings()
-    token = (s.telegram_bot_token or "").strip()
-    chat_id = (s.telegram_chat_id or "").strip()
+    token = (user.telegram_bot_token or "").strip()
+    chat_id = (user.telegram_chat_id or "").strip()
     if not token or not chat_id:
         return False, "Telegram bot token or chat ID not configured"
 
@@ -47,17 +46,17 @@ async def send_telegram(
 def _send_email_sync(
     subject: str,
     body_text: str,
-    s: AppSettings,
+    user: UserProfile,
     *,
     body_html: str | None = None,
     attachment_path: Path | None = None,
 ) -> tuple[bool, str]:
-    if not s.smtp_host or not s.smtp_user or not s.smtp_pass or not s.alert_email_to:
+    if not user.smtp_host or not user.smtp_user or not user.smtp_pass or not user.alert_email_to:
         return False, "SMTP settings incomplete"
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = s.smtp_user
-    msg["To"] = s.alert_email_to
+    msg["From"] = user.smtp_user
+    msg["To"] = user.alert_email_to
     msg.set_content(body_text)
     if body_html:
         msg.add_alternative(body_html, subtype="html")
@@ -70,14 +69,14 @@ def _send_email_sync(
         )
 
     try:
-        if s.smtp_port == 465:
-            with smtplib.SMTP_SSL(s.smtp_host, s.smtp_port, timeout=20) as server:
-                server.login(s.smtp_user, s.smtp_pass)
+        if user.smtp_port == 465:
+            with smtplib.SMTP_SSL(user.smtp_host, user.smtp_port, timeout=20) as server:
+                server.login(user.smtp_user, user.smtp_pass)
                 server.send_message(msg)
         else:
-            with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=20) as server:
+            with smtplib.SMTP(user.smtp_host, user.smtp_port, timeout=20) as server:
                 server.starttls()
-                server.login(s.smtp_user, s.smtp_pass)
+                server.login(user.smtp_user, user.smtp_pass)
                 server.send_message(msg)
         return True, "Email sent"
     except Exception as exc:
@@ -88,42 +87,45 @@ def _send_email_sync(
 async def send_email(
     subject: str,
     body: str,
-    settings: AppSettings | None = None,
+    user: UserProfile,
     *,
     body_html: str | None = None,
     attachment_path: Path | None = None,
 ) -> tuple[bool, str]:
-    s = settings or load_settings()
     return await asyncio.to_thread(
         _send_email_sync,
         subject,
         body,
-        s,
+        user,
         body_html=body_html,
         attachment_path=attachment_path,
     )
 
 
 async def notify_alert(
+    user_id: str,
     title: str,
     message: str,
     *,
     is_auth_issue: bool = False,
     is_success: bool = False,
     screenshot_path: Path | None = None,
-    settings: AppSettings | None = None,
 ) -> None:
-    s = settings or load_settings()
+    user = get_user(user_id, with_env_fallback=True)
+    if not user:
+        return
+
+    header = f"[{user.name}] {title}"
     reauth_hint = f"\n\nRe-auth link (Tailscale/LAN): {APP_BASE_URL}" if is_auth_issue else ""
-    tg_text = f"<b>{title}</b>\n{message}{reauth_hint}"
+    tg_text = f"<b>{header}</b>\n{message}{reauth_hint}"
 
-    tg_ok, tg_msg = await send_telegram(tg_text, settings=s, photo_path=screenshot_path)
+    tg_ok, tg_msg = await send_telegram(tg_text, user=user, photo_path=screenshot_path)
     if not tg_ok:
-        logger.warning("Telegram notify skipped/failed: %s", tg_msg)
+        logger.warning("[%s] Telegram notify skipped/failed: %s", user.id, tg_msg)
 
-    if s.smtp_host and s.alert_email_to:
+    if user.smtp_host and user.alert_email_to:
         color = "#16a34a" if is_success else ("#d97706" if is_auth_issue else "#dc2626")
-        email_body = f"{title}\n\n{message}{reauth_hint}\n"
+        email_body = f"{header}\n\n{message}{reauth_hint}\n"
         reauth_btn = (
             f'<p style="margin-top:16px;"><a href="{APP_BASE_URL}" '
             f'style="background:#2563eb;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;">'
@@ -133,17 +135,17 @@ async def notify_alert(
         )
         email_html = f"""
         <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:12px;">
-          <h2 style="margin:0 0 10px;color:{color};">{title}</h2>
+          <h2 style="margin:0 0 10px;color:{color};">{header}</h2>
           <p style="white-space:pre-line;color:#334155;line-height:1.5;">{message}</p>
           {reauth_btn}
         </div>
         """
         em_ok, em_msg = await send_email(
-            f"[Naukri Updater] {title}",
+            f"[Naukri Updater] {header}",
             email_body,
-            settings=s,
+            user=user,
             body_html=email_html,
             attachment_path=screenshot_path,
         )
         if not em_ok:
-            logger.warning("Email notify skipped/failed: %s", em_msg)
+            logger.warning("[%s] Email notify skipped/failed: %s", user.id, em_msg)

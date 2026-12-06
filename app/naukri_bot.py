@@ -2,6 +2,8 @@ import asyncio
 import json
 import logging
 import os
+import re
+import shlex
 import subprocess
 import sys
 from datetime import datetime
@@ -9,14 +11,14 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from playwright.async_api import async_playwright, Page
+from playwright.async_api import Page, async_playwright
 
 from .config import (
-    LATEST_SCREENSHOT,
-    STORAGE_STATE_FILE,
     TIMEZONE,
-    load_settings,
-    save_settings,
+    get_user,
+    upsert_user,
+    user_screenshot_file,
+    user_storage_file,
 )
 
 logger = logging.getLogger("naukri-updater.bot")
@@ -28,22 +30,36 @@ USER_AGENT = (
     "Chrome/158.0.0.0 Safari/537.36"
 )
 
+LOW_MEM_CHROMIUM_ARGS = [
+    "--no-sandbox",
+    "--disable-dev-shm-usage",
+    "--disable-blink-features=AutomationControlled",
+    "--disable-gpu",
+    "--disable-extensions",
+    "--disable-background-networking",
+    "--disable-sync",
+    "--no-first-run",
+    "--renderer-process-limit=2",
+    "--js-flags=--max-old-space-size=192",
+]
+
 
 def _now_iso() -> str:
     return datetime.now(ZoneInfo(TIMEZONE)).isoformat(timespec="seconds")
 
 
-def has_saved_session() -> bool:
-    if not STORAGE_STATE_FILE.exists():
+def has_saved_session(user_id: str) -> bool:
+    sf = user_storage_file(user_id)
+    if not sf.exists():
         return False
     try:
-        data = json.loads(STORAGE_STATE_FILE.read_text(encoding="utf-8"))
+        data = json.loads(sf.read_text(encoding="utf-8"))
         return bool(data.get("cookies"))
     except Exception:
         return False
 
 
-def import_cookies_json(raw_json: str) -> tuple[bool, str]:
+def import_cookies_json(user_id: str, raw_json: str) -> tuple[bool, str]:
     try:
         parsed = json.loads(raw_json)
     except json.JSONDecodeError as exc:
@@ -89,19 +105,13 @@ def import_cookies_json(raw_json: str) -> tuple[bool, str]:
     if not normalized:
         return False, "No valid cookies found in JSON."
 
-    STORAGE_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STORAGE_STATE_FILE.write_text(
-        json.dumps({"cookies": normalized, "origins": origins}, indent=2),
-        encoding="utf-8",
-    )
+    sf = user_storage_file(user_id)
+    sf.parent.mkdir(parents=True, exist_ok=True)
+    sf.write_text(json.dumps({"cookies": normalized, "origins": origins}, indent=2), encoding="utf-8")
     return True, f"Imported {len(normalized)} cookies."
 
 
-def import_curl_command(curl_text: str) -> tuple[bool, str]:
-    import re
-    import shlex
-
-    # Normalize multiline bash curl continuations
+def import_curl_command(user_id: str, curl_text: str) -> tuple[bool, str]:
     cleaned = re.sub(r"\\\r?\n", " ", curl_text).strip()
     if not cleaned:
         return False, "Empty cURL command."
@@ -133,7 +143,6 @@ def import_curl_command(curl_text: str) -> tuple[bool, str]:
             continue
         i += 1
 
-    # Regex fallback if shlex failed on unescaped quotes
     if not cookie_str:
         m = re.search(r"(?:-b|--cookie)\s+['\"]([^'\"]+)['\"]", cleaned)
         if m:
@@ -178,20 +187,17 @@ def import_curl_command(curl_text: str) -> tuple[bool, str]:
     if not cookies:
         return False, "No valid cookies parsed from cURL command."
 
-    STORAGE_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STORAGE_STATE_FILE.write_text(
-        json.dumps({"cookies": cookies, "origins": []}, indent=2),
-        encoding="utf-8",
-    )
+    sf = user_storage_file(user_id)
+    sf.parent.mkdir(parents=True, exist_ok=True)
+    sf.write_text(json.dumps({"cookies": cookies, "origins": []}, indent=2), encoding="utf-8")
     return True, f"Imported {len(cookies)} cookies from cURL."
 
 
-async def _is_logged_in(page: Page) -> tuple[bool, str | None]:
+async def is_logged_in(page: Page) -> tuple[bool, str | None]:
     url = page.url.lower()
     if "nlogin" in url or "/login" in url:
         return False, None
 
-    # Check for profile indicators
     profile_selectors = [
         "#attachCV",
         "input[type='file']",
@@ -217,7 +223,6 @@ async def _is_logged_in(page: Page) -> tuple[bool, str | None]:
         except Exception:
             continue
 
-    # Check if login prompt is visible
     try:
         login_btn = page.locator("button:has-text('Login'), input[placeholder*='Email ID' i]").first
         if await login_btn.count() > 0 and await login_btn.is_visible():
@@ -237,18 +242,14 @@ async def _new_stealth_context(playwright, storage_state: str | None = None):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        await asyncio.sleep(0.8)
+        await asyncio.sleep(0.7)
         env["DISPLAY"] = ":97"
 
     try:
         browser = await playwright.chromium.launch(
             headless=False,
             env=env,
-            args=[
-                "--no-sandbox",
-                "--disable-dev-shm-usage",
-                "--disable-blink-features=AutomationControlled",
-            ],
+            args=LOW_MEM_CHROMIUM_ARGS,
         )
         kwargs: dict[str, Any] = {
             "user_agent": USER_AGENT,
@@ -281,33 +282,37 @@ def _stop_xvfb(xvfb: subprocess.Popen | None) -> None:
             pass
 
 
-async def test_session() -> dict[str, Any]:
-    if not has_saved_session():
-        s = load_settings()
-        s.last_auth_status = "expired"
-        s.last_auth_checked_at = _now_iso()
-        save_settings(s)
+async def test_session(user_id: str) -> dict[str, Any]:
+    u = get_user(user_id)
+    if not u:
+        return {"ok": False, "status": "error", "message": "User not found."}
+
+    if not has_saved_session(user_id):
+        u.last_auth_status = "expired"
+        u.last_auth_checked_at = _now_iso()
+        upsert_user(u)
         return {"ok": False, "status": "auth_required", "message": "No saved Naukri session found."}
 
+    sf = user_storage_file(user_id)
+    shot = user_screenshot_file(user_id)
     async with async_playwright() as p:
-        browser, context, xvfb = await _new_stealth_context(p, str(STORAGE_STATE_FILE))
+        browser, context, xvfb = await _new_stealth_context(p, str(sf))
         try:
             page = await context.new_page()
             await page.goto(NAUKRI_PROFILE_URL, wait_until="domcontentloaded", timeout=45000)
             await page.wait_for_timeout(4000)
-            logged_in, profile_name = await _is_logged_in(page)
-            LATEST_SCREENSHOT.parent.mkdir(parents=True, exist_ok=True)
-            await page.screenshot(path=str(LATEST_SCREENSHOT), full_page=False)
+            logged_in, profile_name = await is_logged_in(page)
+            shot.parent.mkdir(parents=True, exist_ok=True)
+            await page.screenshot(path=str(shot), full_page=False)
 
-            s = load_settings()
-            s.last_auth_checked_at = _now_iso()
+            u = get_user(user_id) or u
+            u.last_auth_checked_at = _now_iso()
             if logged_in:
-                s.last_auth_status = "valid"
+                u.last_auth_status = "valid"
                 if profile_name:
-                    s.last_profile_name = profile_name
-                # Refresh storage state in case cookies rotated
-                await context.storage_state(path=str(STORAGE_STATE_FILE))
-                save_settings(s)
+                    u.last_profile_name = profile_name
+                await context.storage_state(path=str(sf))
+                upsert_user(u)
                 return {
                     "ok": True,
                     "status": "valid",
@@ -315,50 +320,52 @@ async def test_session() -> dict[str, Any]:
                     "message": "Naukri session is active.",
                 }
             else:
-                s.last_auth_status = "expired"
-                save_settings(s)
+                u.last_auth_status = "expired"
+                upsert_user(u)
                 return {
                     "ok": False,
                     "status": "auth_required",
                     "message": "Naukri session expired or redirected to login.",
                 }
         except Exception as exc:
-            logger.exception("Error testing Naukri session")
+            logger.exception("[%s] Error testing Naukri session", user_id)
             return {"ok": False, "status": "error", "message": str(exc)}
         finally:
             await browser.close()
             _stop_xvfb(xvfb)
 
 
-async def upload_resume(resume_path: Path) -> dict[str, Any]:
+async def upload_resume(user_id: str, resume_path: Path) -> dict[str, Any]:
     if not resume_path.exists():
         return {"ok": False, "status": "error", "message": f"Resume file missing: {resume_path.name}"}
 
-    if not has_saved_session():
+    if not has_saved_session(user_id):
         return {"ok": False, "status": "auth_required", "message": "No saved Naukri session. Please authenticate first."}
 
+    sf = user_storage_file(user_id)
+    shot = user_screenshot_file(user_id)
     async with async_playwright() as p:
-        browser, context, xvfb = await _new_stealth_context(p, str(STORAGE_STATE_FILE))
+        browser, context, xvfb = await _new_stealth_context(p, str(sf))
         try:
             page = await context.new_page()
             await page.goto(NAUKRI_PROFILE_URL, wait_until="domcontentloaded", timeout=45000)
             await page.wait_for_timeout(4000)
 
-            logged_in, profile_name = await _is_logged_in(page)
+            logged_in, profile_name = await is_logged_in(page)
             if not logged_in:
-                LATEST_SCREENSHOT.parent.mkdir(parents=True, exist_ok=True)
-                await page.screenshot(path=str(LATEST_SCREENSHOT), full_page=False)
-                s = load_settings()
-                s.last_auth_status = "expired"
-                s.last_auth_checked_at = _now_iso()
-                save_settings(s)
+                shot.parent.mkdir(parents=True, exist_ok=True)
+                await page.screenshot(path=str(shot), full_page=False)
+                u = get_user(user_id)
+                if u:
+                    u.last_auth_status = "expired"
+                    u.last_auth_checked_at = _now_iso()
+                    upsert_user(u)
                 return {
                     "ok": False,
                     "status": "auth_required",
                     "message": "Naukri session expired. Re-authentication required.",
                 }
 
-            # Locate resume file input (#attachCV is standard on Naukri profile)
             file_input = None
             for selector in ["#attachCV", "input[type='file'][id*='attach' i]", "input[type='file']"]:
                 loc = page.locator(selector).first
@@ -367,7 +374,6 @@ async def upload_resume(resume_path: Path) -> dict[str, Any]:
                     break
 
             if file_input is None:
-                # Try clicking an "Update resume" button if file input is mounted dynamically
                 for btn_sel in ["input[value*='Update resume' i]", "button:has-text('Update resume')", "a:has-text('Update resume')"]:
                     btn = page.locator(btn_sel).first
                     if await btn.count() > 0:
@@ -379,7 +385,7 @@ async def upload_resume(resume_path: Path) -> dict[str, Any]:
                             break
 
             if file_input is None:
-                await page.screenshot(path=str(LATEST_SCREENSHOT), full_page=False)
+                await page.screenshot(path=str(shot), full_page=False)
                 return {
                     "ok": False,
                     "status": "error",
@@ -389,7 +395,6 @@ async def upload_resume(resume_path: Path) -> dict[str, Any]:
             upload_ok = False
             upload_msg = "Resume uploaded."
 
-            # Listen for Naukri upload response while setting file
             async def _wait_for_upload_response():
                 try:
                     resp = await page.wait_for_response(
@@ -401,14 +406,11 @@ async def upload_resume(resume_path: Path) -> dict[str, Any]:
                 except Exception:
                     return None
 
-            import asyncio
             resp_task = asyncio.create_task(_wait_for_upload_response())
             await file_input.set_input_files(str(resume_path))
             resp_status = await resp_task
-
             await page.wait_for_timeout(3000)
 
-            # Check for visible confirmation toast/text
             success_patterns = [
                 "text=/Resume has been successfully uploaded/i",
                 "text=/successfully uploaded/i",
@@ -427,31 +429,26 @@ async def upload_resume(resume_path: Path) -> dict[str, Any]:
                 upload_ok = True
                 upload_msg = f"Resume uploaded (HTTP {resp_status})."
 
-            await page.screenshot(path=str(LATEST_SCREENSHOT), full_page=False)
+            await page.screenshot(path=str(shot), full_page=False)
+            await context.storage_state(path=str(sf))
 
-            # Save refreshed cookies
-            await context.storage_state(path=str(STORAGE_STATE_FILE))
-            s = load_settings()
-            s.last_auth_status = "valid"
-            s.last_auth_checked_at = _now_iso()
-            if profile_name:
-                s.last_profile_name = profile_name
-            save_settings(s)
+            u = get_user(user_id)
+            if u:
+                u.last_auth_status = "valid"
+                u.last_auth_checked_at = _now_iso()
+                if profile_name:
+                    u.last_profile_name = profile_name
+                upsert_user(u)
 
             if upload_ok:
-                return {
-                    "ok": True,
-                    "status": "success",
-                    "profile_name": profile_name,
-                    "message": upload_msg,
-                }
+                return {"ok": True, "status": "success", "profile_name": profile_name, "message": upload_msg}
             return {
                 "ok": False,
                 "status": "error",
                 "message": "File was submitted, but no upload confirmation was detected. Check screenshot.",
             }
         except Exception as exc:
-            logger.exception("Error uploading resume to Naukri")
+            logger.exception("[%s] Error uploading resume to Naukri", user_id)
             return {"ok": False, "status": "error", "message": str(exc)}
         finally:
             await browser.close()
