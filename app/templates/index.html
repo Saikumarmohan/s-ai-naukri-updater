@@ -222,9 +222,15 @@
           </div>
 
           <div id="liveWrap">
-            <div style="padding:8px 12px;background:var(--paper2);border-bottom:1px solid var(--border);font-size:.82rem;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div style="padding:8px 12px;background:var(--paper2);border-bottom:1px solid var(--border);font-size:.82rem;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">
               <span>Log in to Naukri below, then click <b>Save Session &amp; Close</b>.</span>
-              <span class="muted">Click any field and type normally.</span>
+              <span class="muted">Tap screen, then type below (mobile &amp; PC).</span>
+            </div>
+            <div style="padding:8px 10px;background:var(--paper);border-bottom:1px solid var(--border);display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <input type="text" id="mobileTypeInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Tap here to open mobile keyboard & type..." style="flex:1;min-width:160px;padding:7px 10px;" />
+              <button type="button" class="btn btn-outlined" style="padding:6px 10px;" onclick="sendLiveKey('Backspace')">⌫</button>
+              <button type="button" class="btn btn-outlined" style="padding:6px 10px;" onclick="sendLiveKey('Tab')">Tab</button>
+              <button type="button" class="btn btn-contained" style="padding:6px 10px;" onclick="sendLiveKey('Enter')">Enter</button>
             </div>
             <img id="liveScreenImg" tabindex="0" alt="Live browser screen" style="max-width:100%;height:auto;cursor:pointer;outline:none;display:block;margin:0 auto;" />
           </div>
@@ -625,12 +631,18 @@
       } catch (e) { toast(e.message, true); }
     }
 
+    function sendLiveKey(key) {
+      if (!liveWs || liveWs.readyState !== 1) return;
+      liveWs.send(JSON.stringify({ type: 'key', key }));
+    }
+
     function startLiveStream() {
       if (liveWs && liveWs.readyState <= 1) return;
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       liveWs = new WebSocket(`${proto}//${location.host}/ws/live-screen`);
       liveWs.binaryType = 'blob';
       const img = document.getElementById('liveScreenImg');
+      const mob = document.getElementById('mobileTypeInput');
       let lastUrl = null;
       liveWs.onmessage = (ev) => {
         const url = URL.createObjectURL(ev.data);
@@ -646,7 +658,8 @@
           x: ((e.clientX - rect.left) / rect.width) * 1260,
           y: ((e.clientY - rect.top) / rect.height) * 760,
         }));
-        img.focus();
+        if (mob) mob.focus({ preventScroll: true });
+        else img.focus();
       };
       img.onwheel = (e) => {
         if (!liveWs || liveWs.readyState !== 1) return;
@@ -662,6 +675,21 @@
           liveWs.send(JSON.stringify({ type: 'key', key: e.key }));
         }
       };
+      if (mob && !mob.dataset.bound) {
+        mob.dataset.bound = '1';
+        mob.addEventListener('input', () => {
+          if (!liveWs || liveWs.readyState !== 1 || !mob.value) return;
+          liveWs.send(JSON.stringify({ type: 'type', text: mob.value }));
+          mob.value = '';
+        });
+        mob.addEventListener('keydown', (e) => {
+          if (!liveWs || liveWs.readyState !== 1) return;
+          if (e.key === 'Backspace' || e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape') {
+            e.preventDefault();
+            liveWs.send(JSON.stringify({ type: 'key', key: e.key }));
+          }
+        });
+      }
     }
 
     function stopLiveStream() {

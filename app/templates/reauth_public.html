@@ -22,12 +22,18 @@
     <div class="bar">
       <div>
         <strong>Naukri Session Login</strong>
-        <div class="msg" id="statusMsg">Log in below (click any field and type), then tap Save Session.</div>
+        <div class="msg" id="statusMsg">Tap any field below, then use the keyboard bar to type.</div>
       </div>
       <div style="display:flex;gap:8px;">
         <button class="save" id="saveBtn" onclick="saveSession()">Save Session &amp; Close</button>
         <button class="cancel" onclick="cancelSession()">Cancel</button>
       </div>
+    </div>
+    <div class="bar" style="padding:8px 12px;gap:6px;">
+      <input type="text" id="mobileTypeInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Tap here to open mobile keyboard & type..." style="flex:1;min-width:160px;padding:8px 10px;border-radius:8px;border:1px solid rgba(194,224,255,.2);background:#0a1929;color:#f3f6f9;" />
+      <button type="button" style="background:#1e3a5f;color:#fff;padding:8px 10px;" onclick="sendLiveKey('Backspace')">⌫</button>
+      <button type="button" style="background:#1e3a5f;color:#fff;padding:8px 10px;" onclick="sendLiveKey('Tab')">Tab</button>
+      <button type="button" style="background:#1976d2;color:#fff;padding:8px 10px;" onclick="sendLiveKey('Enter')">Enter</button>
     </div>
     <div class="screen">
       <img id="liveImg" tabindex="0" alt="Naukri Login Screen" />
@@ -39,7 +45,11 @@
     const ws = new WebSocket(`${proto}//${location.host}/ws/live-screen?token=${encodeURIComponent(TOKEN)}`);
     ws.binaryType = 'blob';
     const img = document.getElementById('liveImg');
+    const mob = document.getElementById('mobileTypeInput');
     let lastUrl = null;
+    function sendLiveKey(key) {
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'key', key }));
+    }
     ws.onmessage = (ev) => {
       const url = URL.createObjectURL(ev.data);
       img.src = url;
@@ -57,8 +67,20 @@
         x: ((e.clientX - rect.left) / rect.width) * 1260,
         y: ((e.clientY - rect.top) / rect.height) * 760,
       }));
-      img.focus();
+      mob.focus({ preventScroll: true });
     };
+    mob.addEventListener('input', () => {
+      if (ws.readyState !== 1 || !mob.value) return;
+      ws.send(JSON.stringify({ type: 'type', text: mob.value }));
+      mob.value = '';
+    });
+    mob.addEventListener('keydown', (e) => {
+      if (ws.readyState !== 1) return;
+      if (e.key === 'Backspace' || e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape') {
+        e.preventDefault();
+        ws.send(JSON.stringify({ type: 'key', key: e.key }));
+      }
+    });
     img.onwheel = (e) => {
       if (ws.readyState !== 1) return;
       e.preventDefault();
