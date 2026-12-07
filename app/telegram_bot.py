@@ -442,7 +442,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         else:
             await q.message.reply_text(
                 f"🔐 <b>Private 1-Time Login Link</b> (expires in 5 mins):\n{res['url']}\n\n"
-                "Open it, log into Naukri, and tap <b>Save Session & Close</b>.",
+                "Open it, log into Naukri, and tap <b>Save Session &amp; Close</b>.\n"
+                "<i>🔒 Temporary login server started — it shuts down automatically after 5 minutes or right after you save.</i>",
                 parse_mode="HTML",
                 disable_web_page_preview=True,
             )

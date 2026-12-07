@@ -6,6 +6,7 @@ services:
     shm_size: "512m"
     ports:
       - "8095:8095"
+      - "8096:8096"
     env_file:
       - .env
     volumes:

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -22,6 +23,7 @@ from .config import (
     PUBLIC_REAUTH_BASE_URL,
     PUBLIC_REAUTH_ENABLED,
     PUBLIC_REAUTH_HOST,
+    PUBLIC_REAUTH_PORT,
     SECRET_KEY,
     TIMEZONE,
     UserProfile,
@@ -303,16 +305,84 @@ async def _tg_get_server_status() -> dict[str, Any]:
     }
 
 
+class EphemeralReauthServer:
+    """Runs the isolated public re-auth HTTP/WS server on :8096 ONLY while a 5-min token is active."""
+
+    def __init__(self) -> None:
+        self._server: uvicorn.Server | None = None
+        self._task: asyncio.Task | None = None
+        self._timer: asyncio.Task | None = None
+        self._lock = asyncio.Lock()
+
+    @property
+    def is_running(self) -> bool:
+        return self._task is not None and not self._task.done()
+
+    async def start_for(self, ttl_seconds: int = 300) -> None:
+        async with self._lock:
+            if not self.is_running:
+                cfg = uvicorn.Config(
+                    public_reauth_app,
+                    host="0.0.0.0",
+                    port=PUBLIC_REAUTH_PORT,
+                    log_level="warning",
+                )
+                self._server = uvicorn.Server(cfg)
+                self._server.install_signal_handlers = lambda: None
+                self._task = asyncio.create_task(self._server.serve())
+                # Wait briefly until socket is bound
+                for _ in range(25):
+                    if self._server.started or self._task.done():
+                        break
+                    await asyncio.sleep(0.1)
+                logger.info("Ephemeral public re-auth server started on :%d", PUBLIC_REAUTH_PORT)
+
+            if self._timer:
+                self._timer.cancel()
+            self._timer = asyncio.create_task(self._auto_shutdown(ttl_seconds))
+
+    async def _auto_shutdown(self, ttl_seconds: int) -> None:
+        try:
+            await asyncio.sleep(ttl_seconds)
+            logger.info("Ephemeral public re-auth server TTL expired; shutting down :%d", PUBLIC_REAUTH_PORT)
+            await self.stop()
+        except asyncio.CancelledError:
+            pass
+
+    async def stop(self) -> None:
+        async with self._lock:
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
+            _reauth_tokens.clear()
+            if self._server:
+                self._server.should_exit = True
+            if self._task:
+                try:
+                    await asyncio.wait_for(self._task, timeout=5)
+                except Exception:
+                    self._task.cancel()
+            self._server = None
+            self._task = None
+            await reauth_manager.stop()
+            logger.info("Ephemeral public re-auth server stopped on :%d", PUBLIC_REAUTH_PORT)
+
+
+ephemeral_server = EphemeralReauthServer()
+
+
 async def _tg_create_reauth_link(user_id: str) -> dict[str, Any]:
     if not PUBLIC_REAUTH_ENABLED or not PUBLIC_REAUTH_BASE_URL:
         return {"ok": False, "message": "Public re-auth link is not enabled."}
     if reauth_manager.is_active and reauth_manager.active_user_id != user_id:
         return {"ok": False, "message": "Another user is currently logging in. Please try again in 1 minute."}
+    _reauth_tokens.clear()
     token = secrets.token_urlsafe(32)
     _reauth_tokens[token] = {
         "user_id": user_id,
         "expires_at": _now() + timedelta(minutes=5),
     }
+    await ephemeral_server.start_for(300)
     return {"ok": True, "url": f"{PUBLIC_REAUTH_BASE_URL}/reauth/{token}"}
 
 
@@ -332,13 +402,16 @@ async def lifespan(app: FastAPI):
     logger.info("Naukri multi-user v2 started (TZ=%s).", TIMEZONE)
     yield
     await stop_telegram_bot()
-    await reauth_manager.stop()
+    await ephemeral_server.stop()
     for t in (_ticker_task, _worker_task):
         if t:
             t.cancel()
 
 
 app = FastAPI(title="Naukri Daily Resume Updater", lifespan=lifespan)
+
+# Dedicated isolated app for :8096 (NO admin routes, NO docs, ONLY public 1-time re-auth)
+public_reauth_app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.middleware("http")
@@ -363,6 +436,7 @@ async def health():
     return {"status": "ok", "uptime": _format_uptime()}
 
 
+@public_reauth_app.get("/reauth/{token}", response_class=HTMLResponse)
 @app.get("/reauth/{token}", response_class=HTMLResponse)
 async def public_reauth_page(token: str):
     info = _validate_public_token(token)
@@ -375,6 +449,7 @@ async def public_reauth_page(token: str):
     return HTMLResponse(html)
 
 
+@public_reauth_app.post("/api/reauth/public/{token}/save")
 @app.post("/api/reauth/public/{token}/save")
 async def public_reauth_save(token: str):
     info = _validate_public_token(token)
@@ -389,9 +464,11 @@ async def public_reauth_save(token: str):
             f"🔐 <b>Naukri Login</b>\n{'✅' if ok else '❌'} {msg}",
             user=u,
         )
+    asyncio.create_task(_delayed_ephemeral_stop())
     return {"ok": ok, "message": msg}
 
 
+@public_reauth_app.post("/api/reauth/public/{token}/cancel")
 @app.post("/api/reauth/public/{token}/cancel")
 async def public_reauth_cancel(token: str):
     info = _validate_public_token(token)
@@ -399,7 +476,13 @@ async def public_reauth_cancel(token: str):
         raise HTTPException(status_code=403, detail="Invalid or expired token.")
     _reauth_tokens.pop(token, None)
     await reauth_manager.stop()
+    asyncio.create_task(_delayed_ephemeral_stop())
     return {"ok": True}
+
+
+async def _delayed_ephemeral_stop() -> None:
+    await asyncio.sleep(1.0)
+    await ephemeral_server.stop()
 
 
 @app.get("/login", response_class=HTMLResponse)
@@ -742,6 +825,7 @@ async def api_latest_screenshot(user_id: str, request: Request):
     return Response(content=png, media_type="image/png")
 
 
+@public_reauth_app.websocket("/ws/live-screen")
 @app.websocket("/ws/live-screen")
 async def live_screen_ws(websocket: WebSocket):
     req_host = (websocket.headers.get("host") or "").split(":")[0].strip().lower()

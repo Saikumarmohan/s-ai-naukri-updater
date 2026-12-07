@@ -35,6 +35,7 @@ ADMIN_TELEGRAM_ID = os.getenv("ADMIN_TELEGRAM_ID", "").strip()
 PUBLIC_REAUTH_ENABLED = os.getenv("PUBLIC_REAUTH_ENABLED", "true").lower() in ("1", "true", "yes")
 PUBLIC_REAUTH_BASE_URL = os.getenv("PUBLIC_REAUTH_BASE_URL", "").strip().rstrip("/")
 PUBLIC_REAUTH_HOST = os.getenv("PUBLIC_REAUTH_HOST", "").strip().lower()
+PUBLIC_REAUTH_PORT = int(os.getenv("PUBLIC_REAUTH_PORT", "8096") or 8096)
 
 
 class UserProfile(BaseModel):

@@ -92,7 +92,7 @@ A lightweight, multi-user, self-hosted automation service that keeps Naukri.com 
 
 If you want approved Telegram users to log into Naukri via a **5-minute single-use link** without giving them VPN/LAN access:
 
-1. **Create a Cloudflare Tunnel (`cloudflared`)** on your server and add a public hostname (e.g., `auth.yourdomain.com`) pointing to `http://<container-ip>:8095`.
+1. **Create a Cloudflare Tunnel (`cloudflared`)** on your server and add a public hostname (e.g., `auth.yourdomain.com`) pointing to `http://<container-ip>:8096` (the dedicated ephemeral re-auth port).
 2. **Set these variables in `.env`:**
    ```env
    PUBLIC_REAUTH_ENABLED=true
@@ -103,7 +103,7 @@ If you want approved Telegram users to log into Naukri via a **5-minute single-u
    ```bash
    docker compose up -d
    ```
-4. **How it stays isolated:** When `PUBLIC_REAUTH_HOST` is set, any request arriving on `auth.yourdomain.com` is blocked with `403 Forbidden` for `/`, `/api/dashboard`, and `/api/users/*` — only `/reauth/<256-bit-token>` and its WebSocket stream are reachable.
+4. **How it stays isolated (Ephemeral Listener):** Port `8096` is **closed** when idle. It only starts for **5 minutes** when an approved Telegram user requests a login link (and shuts down immediately after saving or cancelling). It exposes only `/reauth/<256-bit-token>` and `/ws/live-screen` — your Admin Dashboard on `:8095` is never reachable from the tunnel.
 
 *(If you prefer zero public exposure, leave `PUBLIC_REAUTH_BASE_URL` blank and use the **Paste cURL / Cookies JSON** option in Telegram.)*
 
