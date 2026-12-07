@@ -244,7 +244,10 @@
         <div id="dtab-alerts" class="hidden">
           <div class="row between" style="margin-bottom:8px;">
             <span style="font-weight:500;">Telegram Alerts</span>
-            <button class="btn btn-outlined" onclick="testTelegram()">Test Telegram</button>
+            <div class="row">
+              <button class="btn btn-outlined hidden" id="clearTgTokBtn" onclick="clearCustomTgToken()">Use Default Bot</button>
+              <button class="btn btn-outlined" onclick="testTelegram()">Test Telegram</button>
+            </div>
           </div>
           <div class="grid2" style="margin-bottom:14px;">
             <div>
@@ -529,6 +532,7 @@
       toggleReauthUI(isReauthThis);
 
       const s = u.settings || {};
+      document.getElementById('clearTgTokBtn').classList.toggle('hidden', !s.telegram_bot_token_set);
       document.getElementById('tgTokenNote').textContent = s.telegram_bot_token_set ? '(custom saved)' : (s.telegram_bot_token_global ? '(using homelab default)' : '');
       document.getElementById('tgChatNote').textContent = s.telegram_chat_id_global ? `(default: ${s.telegram_chat_id_global})` : '';
       document.getElementById('tgChatId').value = s.telegram_chat_id || '';
@@ -730,6 +734,25 @@
       document.getElementById('smtpHost').value = 'smtp.gmail.com';
       document.getElementById('smtpPort').value = '587';
       toast('Filled Gmail SMTP host & port.');
+    }
+
+    async function clearCustomTgToken() {
+      try {
+        await api(`/api/users/${currentUserId}/settings`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            clear_telegram_token: true,
+            telegram_chat_id: document.getElementById('tgChatId').value,
+            smtp_host: document.getElementById('smtpHost').value,
+            smtp_port: parseInt(document.getElementById('smtpPort').value || '587', 10),
+            smtp_user: document.getElementById('smtpUser').value,
+            alert_email_to: document.getElementById('alertEmail').value,
+          }),
+        });
+        toast('Switched to default Telegram bot.');
+        await refreshUserDetail();
+      } catch (e) { toast(e.message, true); }
     }
 
     async function saveUserAlerts() {

@@ -676,6 +676,7 @@ async def api_import_curl(user_id: str, payload: CurlImport, request: Request):
 
 class NotificationSettings(BaseModel):
     telegram_bot_token: str = ""
+    clear_telegram_token: bool = False
     telegram_chat_id: str = ""
     smtp_host: str = ""
     smtp_port: int = 587
@@ -690,7 +691,9 @@ async def api_save_settings(user_id: str, payload: NotificationSettings, request
     u = get_user(user_id)
     if not u:
         raise HTTPException(status_code=404, detail="User not found.")
-    if payload.telegram_bot_token.strip():
+    if payload.clear_telegram_token:
+        u.telegram_bot_token = ""
+    elif payload.telegram_bot_token.strip():
         u.telegram_bot_token = payload.telegram_bot_token.strip()
     u.telegram_chat_id = payload.telegram_chat_id.strip()
     u.smtp_host = payload.smtp_host.strip()
