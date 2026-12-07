@@ -744,12 +744,20 @@ async def api_latest_screenshot(user_id: str, request: Request):
 
 @app.websocket("/ws/live-screen")
 async def live_screen_ws(websocket: WebSocket):
+    req_host = (websocket.headers.get("host") or "").split(":")[0].strip().lower()
+    is_public_host = bool(PUBLIC_REAUTH_HOST and req_host == PUBLIC_REAUTH_HOST)
+
     token = websocket.query_params.get("token")
     pub_info = _validate_public_token(token)
-    admin_user = _verify_session_token(websocket.cookies.get(SESSION_COOKIE))
-    if not (pub_info or admin_user) or not reauth_manager.is_active:
-        await websocket.close(code=1008)
-        return
+    if is_public_host:
+        if not pub_info or not reauth_manager.is_active or pub_info["user_id"] != reauth_manager.active_user_id:
+            await websocket.close(code=1008)
+            return
+    else:
+        admin_user = _verify_session_token(websocket.cookies.get(SESSION_COOKIE))
+        if not (pub_info or admin_user) or not reauth_manager.is_active:
+            await websocket.close(code=1008)
+            return
 
     await websocket.accept()
 
