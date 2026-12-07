@@ -55,8 +55,8 @@ A lightweight, multi-user, self-hosted automation service that keeps Naukri.com 
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/Saikumarmohan/naukari-updater.git
-   cd naukari-updater
+   git clone https://github.com/Saikumarmohan/s-ai-naukri-updater.git
+   cd s-ai-naukri-updater
    ```
 
 2. **Create `.env` from `.env.example`:**
