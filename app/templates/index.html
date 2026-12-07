@@ -354,7 +354,7 @@
     async function loadDashboard() {
       const d = await api('/api/dashboard');
       if (d.disable_auth) document.getElementById('logoutForm').classList.add('hidden');
-      document.getElementById('tzLabel').textContent = `${d.timezone} · Missed runs auto-catch up on startup`;
+      document.getElementById('tzLabel').textContent = `Online · Uptime ${d.uptime || '0m'} · ${d.timezone} · Missed runs auto-catch up`;
 
       const qc = document.getElementById('queueChip');
       if (d.running_user_id || d.queued_count > 0) {
@@ -381,12 +381,15 @@
           <div class="row between">
             <div class="row">
               <strong style="font-size:1rem;">${u.name}</strong>
+              ${u.approved ? '' : '<span class="chip warn">Pending Approval</span>'}
+              ${u.telegram_user_id ? `<span class="chip info">TG: ${u.telegram_username ? '@' + u.telegram_username : u.telegram_user_id}</span>` : ''}
               ${authChipHtml(u.last_auth_status, u.has_saved_session)}
               ${u.last_run_ok === true ? '<span class="chip ok">Last OK</span>' : (u.last_run_ok === false ? '<span class="chip err">Last Failed</span>' : '')}
             </div>
             <div class="row">
+              ${!u.approved ? `<button class="btn btn-success" onclick="toggleApprove('${u.id}', true)">Approve</button>` : ''}
               <label class="switch" title="Enable/Disable schedule">
-                <input type="checkbox" ${u.enabled ? 'checked' : ''} onchange="quickToggle('${u.id}', this.checked)" />
+                <input type="checkbox" ${u.enabled ? 'checked' : ''} ${u.approved ? '' : 'disabled'} onchange="quickToggle('${u.id}', this.checked)" />
                 <span class="slider"></span>
               </label>
               <button class="btn btn-outlined" onclick="runUserNow('${u.id}')">Run Now</button>
@@ -401,6 +404,14 @@
           ${u.last_run_message ? `<div class="muted" style="font-size:.79rem;">Last: ${u.last_run_at ? u.last_run_at.replace('T', ' ') + ' — ' : ''}${u.last_run_message}</div>` : ''}
         </div>
       `).join('');
+    }
+
+    async function toggleApprove(uid, approved) {
+      try {
+        await api(`/api/users/${uid}/approve?approved=${approved}`, { method: 'POST' });
+        toast(approved ? 'User approved.' : 'Access revoked.');
+        await loadDashboard();
+      } catch (e) { toast(e.message, true); }
     }
 
     async function quickToggle(uid, enabled) {

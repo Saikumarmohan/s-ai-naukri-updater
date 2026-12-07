@@ -16,9 +16,10 @@ from playwright.async_api import Page, async_playwright
 from .config import (
     TIMEZONE,
     get_user,
+    read_storage_state,
+    save_encrypted_screenshot,
     upsert_user,
-    user_screenshot_file,
-    user_storage_file,
+    write_storage_state,
 )
 
 logger = logging.getLogger("naukri-updater.bot")
@@ -49,14 +50,8 @@ def _now_iso() -> str:
 
 
 def has_saved_session(user_id: str) -> bool:
-    sf = user_storage_file(user_id)
-    if not sf.exists():
-        return False
-    try:
-        data = json.loads(sf.read_text(encoding="utf-8"))
-        return bool(data.get("cookies"))
-    except Exception:
-        return False
+    state = read_storage_state(user_id)
+    return bool(state and state.get("cookies"))
 
 
 def import_cookies_json(user_id: str, raw_json: str) -> tuple[bool, str]:
@@ -105,10 +100,8 @@ def import_cookies_json(user_id: str, raw_json: str) -> tuple[bool, str]:
     if not normalized:
         return False, "No valid cookies found in JSON."
 
-    sf = user_storage_file(user_id)
-    sf.parent.mkdir(parents=True, exist_ok=True)
-    sf.write_text(json.dumps({"cookies": normalized, "origins": origins}, indent=2), encoding="utf-8")
-    return True, f"Imported {len(normalized)} cookies."
+    write_storage_state(user_id, {"cookies": normalized, "origins": origins})
+    return True, f"Imported {len(normalized)} cookies (encrypted at rest)."
 
 
 def import_curl_command(user_id: str, curl_text: str) -> tuple[bool, str]:
@@ -187,10 +180,8 @@ def import_curl_command(user_id: str, curl_text: str) -> tuple[bool, str]:
     if not cookies:
         return False, "No valid cookies parsed from cURL command."
 
-    sf = user_storage_file(user_id)
-    sf.parent.mkdir(parents=True, exist_ok=True)
-    sf.write_text(json.dumps({"cookies": cookies, "origins": []}, indent=2), encoding="utf-8")
-    return True, f"Imported {len(cookies)} cookies from cURL."
+    write_storage_state(user_id, {"cookies": cookies, "origins": []})
+    return True, f"Imported {len(cookies)} cookies from cURL (encrypted at rest)."
 
 
 async def is_logged_in(page: Page) -> tuple[bool, str | None]:
@@ -233,7 +224,7 @@ async def is_logged_in(page: Page) -> tuple[bool, str | None]:
     return False, None
 
 
-async def _new_stealth_context(playwright, storage_state: str | None = None):
+async def _new_stealth_context(playwright, storage_state_dict: dict[str, Any] | None = None):
     xvfb = None
     env = os.environ.copy()
     if sys.platform != "win32":
@@ -257,8 +248,8 @@ async def _new_stealth_context(playwright, storage_state: str | None = None):
             "locale": "en-IN",
             "timezone_id": TIMEZONE,
         }
-        if storage_state:
-            kwargs["storage_state"] = storage_state
+        if storage_state_dict:
+            kwargs["storage_state"] = storage_state_dict
         context = await browser.new_context(**kwargs)
         await context.add_init_script(
             "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
@@ -287,23 +278,22 @@ async def test_session(user_id: str) -> dict[str, Any]:
     if not u:
         return {"ok": False, "status": "error", "message": "User not found."}
 
-    if not has_saved_session(user_id):
+    state = read_storage_state(user_id)
+    if not state or not state.get("cookies"):
         u.last_auth_status = "expired"
         u.last_auth_checked_at = _now_iso()
         upsert_user(u)
         return {"ok": False, "status": "auth_required", "message": "No saved Naukri session found."}
 
-    sf = user_storage_file(user_id)
-    shot = user_screenshot_file(user_id)
     async with async_playwright() as p:
-        browser, context, xvfb = await _new_stealth_context(p, str(sf))
+        browser, context, xvfb = await _new_stealth_context(p, state)
         try:
             page = await context.new_page()
             await page.goto(NAUKRI_PROFILE_URL, wait_until="domcontentloaded", timeout=45000)
             await page.wait_for_timeout(4000)
             logged_in, profile_name = await is_logged_in(page)
-            shot.parent.mkdir(parents=True, exist_ok=True)
-            await page.screenshot(path=str(shot), full_page=False)
+            png_bytes = await page.screenshot(full_page=False)
+            save_encrypted_screenshot(user_id, png_bytes)
 
             u = get_user(user_id) or u
             u.last_auth_checked_at = _now_iso()
@@ -311,7 +301,8 @@ async def test_session(user_id: str) -> dict[str, Any]:
                 u.last_auth_status = "valid"
                 if profile_name:
                     u.last_profile_name = profile_name
-                await context.storage_state(path=str(sf))
+                new_state = await context.storage_state()
+                write_storage_state(user_id, new_state)
                 upsert_user(u)
                 return {
                     "ok": True,
@@ -339,13 +330,12 @@ async def upload_resume(user_id: str, resume_path: Path) -> dict[str, Any]:
     if not resume_path.exists():
         return {"ok": False, "status": "error", "message": f"Resume file missing: {resume_path.name}"}
 
-    if not has_saved_session(user_id):
+    state = read_storage_state(user_id)
+    if not state or not state.get("cookies"):
         return {"ok": False, "status": "auth_required", "message": "No saved Naukri session. Please authenticate first."}
 
-    sf = user_storage_file(user_id)
-    shot = user_screenshot_file(user_id)
     async with async_playwright() as p:
-        browser, context, xvfb = await _new_stealth_context(p, str(sf))
+        browser, context, xvfb = await _new_stealth_context(p, state)
         try:
             page = await context.new_page()
             await page.goto(NAUKRI_PROFILE_URL, wait_until="domcontentloaded", timeout=45000)
@@ -353,8 +343,7 @@ async def upload_resume(user_id: str, resume_path: Path) -> dict[str, Any]:
 
             logged_in, profile_name = await is_logged_in(page)
             if not logged_in:
-                shot.parent.mkdir(parents=True, exist_ok=True)
-                await page.screenshot(path=str(shot), full_page=False)
+                save_encrypted_screenshot(user_id, await page.screenshot(full_page=False))
                 u = get_user(user_id)
                 if u:
                     u.last_auth_status = "expired"
@@ -385,7 +374,7 @@ async def upload_resume(user_id: str, resume_path: Path) -> dict[str, Any]:
                             break
 
             if file_input is None:
-                await page.screenshot(path=str(shot), full_page=False)
+                save_encrypted_screenshot(user_id, await page.screenshot(full_page=False))
                 return {
                     "ok": False,
                     "status": "error",
@@ -429,8 +418,8 @@ async def upload_resume(user_id: str, resume_path: Path) -> dict[str, Any]:
                 upload_ok = True
                 upload_msg = f"Resume uploaded (HTTP {resp_status})."
 
-            await page.screenshot(path=str(shot), full_page=False)
-            await context.storage_state(path=str(sf))
+            save_encrypted_screenshot(user_id, await page.screenshot(full_page=False))
+            write_storage_state(user_id, await context.storage_state())
 
             u = get_user(user_id)
             if u:

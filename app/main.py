@@ -3,14 +3,15 @@ import hashlib
 import logging
 import re
 import secrets
+import shutil
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from pydantic import BaseModel, Field
 
@@ -18,19 +19,23 @@ from .config import (
     APP_PASSWORD,
     APP_USERNAME,
     DISABLE_AUTH,
+    PUBLIC_REAUTH_BASE_URL,
+    PUBLIC_REAUTH_ENABLED,
+    PUBLIC_REAUTH_HOST,
     SECRET_KEY,
     TIMEZONE,
     UserProfile,
     append_history,
     delete_user,
     ensure_dirs,
-    get_active_resume_path,
+    get_resume_meta,
     get_user,
     load_history,
     load_users,
+    materialize_resume_temp,
+    read_screenshot_bytes,
+    save_encrypted_resume,
     upsert_user,
-    user_resumes_dir,
-    user_screenshot_file,
 )
 from .naukri_bot import (
     has_saved_session,
@@ -41,6 +46,7 @@ from .naukri_bot import (
 )
 from .notifications import notify_alert, send_email, send_telegram
 from .reauth_manager import reauth_manager
+from .telegram_bot import start_telegram_bot, stop_telegram_bot
 
 logging.basicConfig(
     level=logging.INFO,
@@ -53,12 +59,16 @@ SESSION_MAX_AGE = 60 * 60 * 24 * 30
 serializer = URLSafeTimedSerializer(SECRET_KEY)
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 
+SERVER_STARTED_AT = datetime.now(ZoneInfo(TIMEZONE))
 browser_lock = asyncio.Lock()
 job_queue: asyncio.Queue[tuple[str, str, str | None]] = asyncio.Queue()
 queued_keys: set[tuple[str, str]] = set()
 running_user_id: str | None = None
 _worker_task: asyncio.Task | None = None
 _ticker_task: asyncio.Task | None = None
+
+# One-time public re-auth tokens: token -> {"user_id": str, "expires_at": datetime}
+_reauth_tokens: dict[str, dict[str, Any]] = {}
 
 
 def _now() -> datetime:
@@ -67,6 +77,19 @@ def _now() -> datetime:
 
 def _now_iso() -> str:
     return _now().isoformat(timespec="seconds")
+
+
+def _format_uptime() -> str:
+    delta = _now() - SERVER_STARTED_AT
+    total_sec = int(delta.total_seconds())
+    days, rem = divmod(total_sec, 86400)
+    hours, rem = divmod(rem, 3600)
+    mins, _ = divmod(rem, 60)
+    if days > 0:
+        return f"{days}d {hours}h {mins}m"
+    if hours > 0:
+        return f"{hours}h {mins}m"
+    return f"{mins}m"
 
 
 def _verify_session_token(token: str | None) -> str | None:
@@ -90,6 +113,18 @@ def _require_auth(request: Request) -> str:
     return user
 
 
+def _validate_public_token(token: str | None) -> dict[str, Any] | None:
+    if not token or not PUBLIC_REAUTH_ENABLED:
+        return None
+    info = _reauth_tokens.get(token)
+    if not info:
+        return None
+    if _now() > info["expires_at"]:
+        _reauth_tokens.pop(token, None)
+        return None
+    return info
+
+
 def _deterministic_jitter_minutes(user_id: str, date_str: str, slot: str, max_jitter: int) -> int:
     if max_jitter <= 0:
         return 0
@@ -98,7 +133,7 @@ def _deterministic_jitter_minutes(user_id: str, date_str: str, slot: str, max_ji
 
 
 def _compute_next_run(user: UserProfile, now: datetime) -> str | None:
-    if not user.enabled or not user.schedule_times:
+    if not user.approved or not user.enabled or not user.schedule_times:
         return None
     candidates: list[datetime] = []
     for day_offset in (0, 1):
@@ -129,23 +164,23 @@ async def execute_upload_job(user_id: str, trigger: str = "scheduled", slot_key:
     global running_user_id
     async with browser_lock:
         running_user_id = user_id
+        tmp_resume: Path | None = None
         try:
             u = get_user(user_id)
             if not u:
                 return {"ok": False, "status": "error", "message": "User not found."}
 
-            resume_path = get_active_resume_path(u)
-            if not resume_path:
+            tmp_resume = materialize_resume_temp(u)
+            if not tmp_resume:
                 res = {
                     "ok": False,
                     "status": "error",
                     "message": "No resume file uploaded yet. Please upload a PDF/DOCX resume.",
                 }
             else:
-                res = await upload_resume(user_id, resume_path)
+                res = await upload_resume(user_id, tmp_resume)
 
             now_iso = _now_iso()
-            shot = user_screenshot_file(user_id)
             append_history(
                 user_id,
                 {
@@ -153,7 +188,7 @@ async def execute_upload_job(user_id: str, trigger: str = "scheduled", slot_key:
                     "trigger": trigger,
                     "ok": res["ok"],
                     "status": res["status"],
-                    "resume": resume_path.name if resume_path else None,
+                    "resume": u.active_resume_filename,
                     "message": res["message"],
                 },
             )
@@ -174,18 +209,20 @@ async def execute_upload_job(user_id: str, trigger: str = "scheduled", slot_key:
                     title,
                     f"Trigger: {trigger}\nDetails: {res['message']}",
                     is_auth_issue=is_auth,
-                    screenshot_path=shot if shot.exists() else None,
+                    include_screenshot=True,
                 )
             elif u.notify_on_success:
                 await notify_alert(
                     user_id,
                     "Naukri Resume Updated",
-                    f"File: {resume_path.name}\n{res['message']}",
+                    f"File: {u.active_resume_filename}\n{res['message']}",
                     is_success=True,
-                    screenshot_path=shot if shot.exists() else None,
+                    include_screenshot=True,
                 )
             return res
         finally:
+            if tmp_resume and tmp_resume.parent.exists():
+                shutil.rmtree(tmp_resume.parent, ignore_errors=True)
             running_user_id = None
 
 
@@ -207,7 +244,7 @@ def _check_schedules_and_catchup() -> None:
     now = _now()
     today_str = now.strftime("%Y-%m-%d")
     for u in load_users(with_env_fallback=False):
-        if not u.enabled or not u.schedule_times:
+        if not u.approved or not u.enabled or not u.schedule_times:
             continue
 
         due_slots: list[tuple[str, datetime]] = []
@@ -227,7 +264,6 @@ def _check_schedules_and_catchup() -> None:
                 due_slots.append((slot_key, target_dt))
 
         if due_slots:
-            # Run only the latest due slot for today (avoids duplicate catch-up bursts after downtime)
             latest_slot_key, target_dt = due_slots[-1]
             if (u.id, latest_slot_key) not in queued_keys:
                 trigger = "catchup" if (now - target_dt) > timedelta(minutes=5) else "scheduled"
@@ -246,15 +282,56 @@ async def _scheduler_ticker() -> None:
         await asyncio.sleep(30)
 
 
+async def _tg_run_now(user_id: str) -> dict[str, Any]:
+    if browser_lock.locked():
+        job_queue.put_nowait((user_id, "manual", None))
+        return {"ok": True, "status": "busy", "message": "Queued"}
+    return await execute_upload_job(user_id, trigger="manual")
+
+
+async def _tg_get_next_run(user_id: str) -> str | None:
+    u = get_user(user_id)
+    return _compute_next_run(u, _now()) if u else None
+
+
+async def _tg_get_server_status() -> dict[str, Any]:
+    return {
+        "uptime": _format_uptime(),
+        "started_at": SERVER_STARTED_AT.isoformat(timespec="seconds"),
+        "running": running_user_id is not None,
+        "queued": job_queue.qsize(),
+    }
+
+
+async def _tg_create_reauth_link(user_id: str) -> dict[str, Any]:
+    if not PUBLIC_REAUTH_ENABLED or not PUBLIC_REAUTH_BASE_URL:
+        return {"ok": False, "message": "Public re-auth link is not enabled."}
+    if reauth_manager.is_active and reauth_manager.active_user_id != user_id:
+        return {"ok": False, "message": "Another user is currently logging in. Please try again in 1 minute."}
+    token = secrets.token_urlsafe(32)
+    _reauth_tokens[token] = {
+        "user_id": user_id,
+        "expires_at": _now() + timedelta(minutes=5),
+    }
+    return {"ok": True, "url": f"{PUBLIC_REAUTH_BASE_URL}/reauth/{token}"}
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _worker_task, _ticker_task
     ensure_dirs()
-    load_users()  # Triggers legacy migration if needed
+    load_users()
     _worker_task = asyncio.create_task(_queue_worker())
     _ticker_task = asyncio.create_task(_scheduler_ticker())
-    logger.info("Naukri multi-user scheduler started (TZ=%s).", TIMEZONE)
+    await start_telegram_bot({
+        "run_now": _tg_run_now,
+        "get_next_run": _tg_get_next_run,
+        "get_server_status": _tg_get_server_status,
+        "create_reauth_link": _tg_create_reauth_link,
+    })
+    logger.info("Naukri multi-user v2 started (TZ=%s).", TIMEZONE)
     yield
+    await stop_telegram_bot()
     await reauth_manager.stop()
     for t in (_ticker_task, _worker_task):
         if t:
@@ -264,9 +341,58 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Naukri Daily Resume Updater", lifespan=lifespan)
 
 
+@app.middleware("http")
+async def public_reauth_host_guard(request: Request, call_next):
+    """Strictly isolate the public re-auth hostname so admin/user routes are never exposed."""
+    if PUBLIC_REAUTH_HOST:
+        req_host = (request.headers.get("host") or "").split(":")[0].strip().lower()
+        if req_host == PUBLIC_REAUTH_HOST:
+            path = request.url.path
+            allowed = (
+                path.startswith("/reauth/")
+                or path.startswith("/api/reauth/public/")
+                or path == "/health"
+            )
+            if not allowed:
+                return JSONResponse({"detail": "Forbidden on public re-auth host"}, status_code=403)
+    return await call_next(request)
+
+
 @app.get("/health")
 async def health():
-    return {"status": "ok"}
+    return {"status": "ok", "uptime": _format_uptime()}
+
+
+@app.get("/reauth/{token}", response_class=HTMLResponse)
+async def public_reauth_page(token: str):
+    info = _validate_public_token(token)
+    if not info:
+        return HTMLResponse("<h3>This login link is invalid or expired. Request a new one in Telegram.</h3>", status_code=403)
+    ok, msg = await reauth_manager.start(info["user_id"])
+    if not ok:
+        return HTMLResponse(f"<h3>{msg}</h3>", status_code=503)
+    html = (TEMPLATES_DIR / "reauth_public.html").read_text(encoding="utf-8").replace("{{TOKEN}}", token)
+    return HTMLResponse(html)
+
+
+@app.post("/api/reauth/public/{token}/save")
+async def public_reauth_save(token: str):
+    info = _validate_public_token(token)
+    if not info:
+        raise HTTPException(status_code=403, detail="Invalid or expired token.")
+    _reauth_tokens.pop(token, None)
+    ok, msg = await reauth_manager.save_and_stop()
+    return {"ok": ok, "message": msg}
+
+
+@app.post("/api/reauth/public/{token}/cancel")
+async def public_reauth_cancel(token: str):
+    info = _validate_public_token(token)
+    if not info:
+        raise HTTPException(status_code=403, detail="Invalid or expired token.")
+    _reauth_tokens.pop(token, None)
+    await reauth_manager.stop()
+    return {"ok": True}
 
 
 @app.get("/login", response_class=HTMLResponse)
@@ -306,18 +432,13 @@ async def index(request: Request):
 
 
 def _serialize_user_summary(u: UserProfile, now: datetime) -> dict[str, Any]:
-    resume_path = get_active_resume_path(u)
-    resume_info = None
-    if resume_path:
-        stat = resume_path.stat()
-        resume_info = {
-            "filename": resume_path.name,
-            "size_kb": round(stat.st_size / 1024, 1),
-            "uploaded_at": datetime.fromtimestamp(stat.st_mtime, ZoneInfo(TIMEZONE)).isoformat(timespec="seconds"),
-        }
     return {
         "id": u.id,
         "name": u.name,
+        "approved": u.approved,
+        "is_admin": u.is_admin,
+        "telegram_user_id": u.telegram_user_id,
+        "telegram_username": u.telegram_username,
         "enabled": u.enabled,
         "schedule_times": u.schedule_times,
         "jitter_minutes": u.jitter_minutes,
@@ -330,8 +451,8 @@ def _serialize_user_summary(u: UserProfile, now: datetime) -> dict[str, Any]:
         "last_run_at": u.last_run_at,
         "last_run_ok": u.last_run_ok,
         "last_run_message": u.last_run_message,
-        "resume": resume_info,
-        "has_screenshot": user_screenshot_file(u.id).exists(),
+        "resume": get_resume_meta(u),
+        "has_screenshot": read_screenshot_bytes(u.id) is not None,
     }
 
 
@@ -340,16 +461,17 @@ async def api_dashboard(request: Request):
     _require_auth(request)
     now = _now()
     users = load_users(with_env_fallback=False)
-    summaries = [_serialize_user_summary(u, now) for u in users]
     return {
         "timezone": TIMEZONE,
+        "uptime": _format_uptime(),
+        "started_at": SERVER_STARTED_AT.isoformat(timespec="seconds"),
         "disable_auth": DISABLE_AUTH,
         "running_user_id": running_user_id,
         "queued_count": job_queue.qsize(),
         "reauth_active": reauth_manager.is_active,
         "reauth_user_id": reauth_manager.active_user_id,
         "reauth_mode": reauth_manager.mode,
-        "users": summaries,
+        "users": [_serialize_user_summary(u, now) for u in users],
     }
 
 
@@ -362,9 +484,22 @@ async def api_create_user(payload: CreateUserPayload, request: Request):
     _require_auth(request)
     slug = re.sub(r"[^a-z0-9]+", "-", payload.name.strip().lower()).strip("-") or "user"
     uid = f"{slug[:16]}-{secrets.token_hex(2)}"
-    u = UserProfile(id=uid, name=payload.name.strip())
+    u = UserProfile(id=uid, name=payload.name.strip(), approved=True)
     upsert_user(u)
     return {"ok": True, "user": _serialize_user_summary(u, _now())}
+
+
+@app.post("/api/users/{user_id}/approve")
+async def api_approve_user(user_id: str, request: Request, approved: bool = True):
+    _require_auth(request)
+    u = get_user(user_id)
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found.")
+    u.approved = approved
+    if not approved:
+        u.enabled = False
+    upsert_user(u)
+    return {"ok": True, "approved": u.approved}
 
 
 @app.delete("/api/users/{user_id}")
@@ -407,7 +542,7 @@ class ScheduleUpdate(BaseModel):
     enabled: bool
     schedule_times: list[str]
     jitter_minutes: int = 15
-    notify_on_success: bool = False
+    notify_on_success: bool = True
 
 
 @app.post("/api/users/{user_id}/schedule")
@@ -455,18 +590,11 @@ async def api_upload_resume(user_id: str, request: Request, file: UploadFile = F
         raise HTTPException(status_code=400, detail="Only .pdf, .doc, or .docx files are allowed.")
 
     safe_name = Path(file.filename).name.replace(" ", "_")
-    rdir = user_resumes_dir(user_id)
-    dest = rdir / safe_name
-
-    for old in rdir.iterdir():
-        if old.is_file() and old != dest:
-            old.unlink(missing_ok=True)
-
     content = await file.read()
     if len(content) > 5 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Resume file exceeds 5 MB limit.")
-    dest.write_bytes(content)
 
+    save_encrypted_resume(user_id, safe_name, content)
     u.active_resume_filename = safe_name
     upsert_user(u)
     return {"ok": True, "filename": safe_name, "size_kb": round(len(content) / 1024, 1)}
@@ -598,16 +726,18 @@ async def api_test_email(user_id: str, request: Request):
 @app.get("/api/users/{user_id}/screenshot/latest")
 async def api_latest_screenshot(user_id: str, request: Request):
     _require_auth(request)
-    shot = user_screenshot_file(user_id)
-    if not shot.exists():
+    png = read_screenshot_bytes(user_id)
+    if not png:
         raise HTTPException(status_code=404, detail="No screenshot available yet.")
-    return FileResponse(str(shot), media_type="image/png")
+    return Response(content=png, media_type="image/png")
 
 
 @app.websocket("/ws/live-screen")
 async def live_screen_ws(websocket: WebSocket):
-    user = _verify_session_token(websocket.cookies.get(SESSION_COOKIE))
-    if not user or not reauth_manager.is_active:
+    token = websocket.query_params.get("token")
+    pub_info = _validate_public_token(token)
+    admin_user = _verify_session_token(websocket.cookies.get(SESSION_COOKIE))
+    if not (pub_info or admin_user) or not reauth_manager.is_active:
         await websocket.close(code=1008)
         return
 

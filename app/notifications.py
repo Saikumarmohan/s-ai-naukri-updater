@@ -2,10 +2,16 @@ import asyncio
 import logging
 import smtplib
 from email.message import EmailMessage
-from pathlib import Path
 import httpx
 
-from .config import APP_BASE_URL, UserProfile, get_user
+from .config import (
+    APP_BASE_URL,
+    PUBLIC_REAUTH_BASE_URL,
+    PUBLIC_REAUTH_ENABLED,
+    UserProfile,
+    get_user,
+    read_screenshot_bytes,
+)
 
 logger = logging.getLogger("naukri-updater.notifications")
 
@@ -13,7 +19,7 @@ logger = logging.getLogger("naukri-updater.notifications")
 async def send_telegram(
     text: str,
     user: UserProfile,
-    photo_path: Path | None = None,
+    photo_bytes: bytes | None = None,
 ) -> tuple[bool, str]:
     token = (user.telegram_bot_token or "").strip()
     chat_id = (user.telegram_chat_id or "").strip()
@@ -23,13 +29,12 @@ async def send_telegram(
     base = f"https://api.telegram.org/bot{token}"
     try:
         async with httpx.AsyncClient(timeout=20.0) as client:
-            if photo_path and photo_path.exists():
-                with photo_path.open("rb") as f:
-                    resp = await client.post(
-                        f"{base}/sendPhoto",
-                        data={"chat_id": chat_id, "caption": text[:1024], "parse_mode": "HTML"},
-                        files={"photo": (photo_path.name, f, "image/png")},
-                    )
+            if photo_bytes:
+                resp = await client.post(
+                    f"{base}/sendPhoto",
+                    data={"chat_id": chat_id, "caption": text[:1024], "parse_mode": "HTML"},
+                    files={"photo": ("latest.png", photo_bytes, "image/png")},
+                )
             else:
                 resp = await client.post(
                     f"{base}/sendMessage",
@@ -49,7 +54,7 @@ def _send_email_sync(
     user: UserProfile,
     *,
     body_html: str | None = None,
-    attachment_path: Path | None = None,
+    attachment_bytes: bytes | None = None,
 ) -> tuple[bool, str]:
     if not user.smtp_host or not user.smtp_user or not user.smtp_pass or not user.alert_email_to:
         return False, "SMTP settings incomplete"
@@ -60,12 +65,12 @@ def _send_email_sync(
     msg.set_content(body_text)
     if body_html:
         msg.add_alternative(body_html, subtype="html")
-    if attachment_path and attachment_path.exists():
+    if attachment_bytes:
         msg.add_attachment(
-            attachment_path.read_bytes(),
+            attachment_bytes,
             maintype="image",
             subtype="png",
-            filename=attachment_path.name,
+            filename="latest.png",
         )
 
     try:
@@ -90,7 +95,7 @@ async def send_email(
     user: UserProfile,
     *,
     body_html: str | None = None,
-    attachment_path: Path | None = None,
+    attachment_bytes: bytes | None = None,
 ) -> tuple[bool, str]:
     return await asyncio.to_thread(
         _send_email_sync,
@@ -98,7 +103,7 @@ async def send_email(
         body,
         user,
         body_html=body_html,
-        attachment_path=attachment_path,
+        attachment_bytes=attachment_bytes,
     )
 
 
@@ -109,17 +114,19 @@ async def notify_alert(
     *,
     is_auth_issue: bool = False,
     is_success: bool = False,
-    screenshot_path: Path | None = None,
+    include_screenshot: bool = False,
 ) -> None:
     user = get_user(user_id, with_env_fallback=True)
     if not user:
         return
 
+    photo_bytes = read_screenshot_bytes(user_id) if include_screenshot else None
     header = f"[{user.name}] {title}"
-    reauth_hint = f"\n\nRe-auth link (Tailscale/LAN): {APP_BASE_URL}" if is_auth_issue else ""
+    reauth_url = PUBLIC_REAUTH_BASE_URL if (PUBLIC_REAUTH_ENABLED and PUBLIC_REAUTH_BASE_URL) else APP_BASE_URL
+    reauth_hint = "\n\nTap 🔐 Login / Refresh in Telegram to re-authenticate." if is_auth_issue else ""
     tg_text = f"<b>{header}</b>\n{message}{reauth_hint}"
 
-    tg_ok, tg_msg = await send_telegram(tg_text, user=user, photo_path=screenshot_path)
+    tg_ok, tg_msg = await send_telegram(tg_text, user=user, photo_bytes=photo_bytes)
     if not tg_ok:
         logger.warning("[%s] Telegram notify skipped/failed: %s", user.id, tg_msg)
 
@@ -127,7 +134,7 @@ async def notify_alert(
         color = "#16a34a" if is_success else ("#d97706" if is_auth_issue else "#dc2626")
         email_body = f"{header}\n\n{message}{reauth_hint}\n"
         reauth_btn = (
-            f'<p style="margin-top:16px;"><a href="{APP_BASE_URL}" '
+            f'<p style="margin-top:16px;"><a href="{reauth_url}" '
             f'style="background:#2563eb;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;">'
             f'Open Naukri Updater</a></p>'
             if is_auth_issue
@@ -145,7 +152,7 @@ async def notify_alert(
             email_body,
             user=user,
             body_html=email_html,
-            attachment_path=screenshot_path,
+            attachment_bytes=photo_bytes,
         )
         if not em_ok:
             logger.warning("[%s] Email notify skipped/failed: %s", user.id, em_msg)

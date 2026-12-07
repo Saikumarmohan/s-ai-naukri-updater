@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Naukri Login</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0a1929; color: #f3f6f9; padding: 14px; }
+    .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 12px; }
+    .bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: #0f243a; border: 1px solid rgba(194,224,255,.15); border-radius: 10px; padding: 12px 16px; }
+    button { padding: 9px 16px; border: 0; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: .88rem; }
+    .save { background: #2e7d32; color: #fff; }
+    .cancel { background: #c62828; color: #fff; }
+    .screen { background: #000; border: 1px solid rgba(194,224,255,.15); border-radius: 10px; overflow: hidden; text-align: center; }
+    img { max-width: 100%; height: auto; cursor: pointer; outline: none; display: block; margin: 0 auto; }
+    .msg { font-size: .88rem; color: #b2bac2; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bar">
+      <div>
+        <strong>Naukri Session Login</strong>
+        <div class="msg" id="statusMsg">Log in below (click any field and type), then tap Save Session.</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="save" id="saveBtn" onclick="saveSession()">Save Session &amp; Close</button>
+        <button class="cancel" onclick="cancelSession()">Cancel</button>
+      </div>
+    </div>
+    <div class="screen">
+      <img id="liveImg" tabindex="0" alt="Naukri Login Screen" />
+    </div>
+  </div>
+  <script>
+    const TOKEN = "{{TOKEN}}";
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${location.host}/ws/live-screen?token=${encodeURIComponent(TOKEN)}`);
+    ws.binaryType = 'blob';
+    const img = document.getElementById('liveImg');
+    let lastUrl = null;
+    ws.onmessage = (ev) => {
+      const url = URL.createObjectURL(ev.data);
+      img.src = url;
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
+      lastUrl = url;
+    };
+    ws.onclose = () => {
+      document.getElementById('statusMsg').textContent = 'Session stream closed.';
+    };
+    img.onclick = (e) => {
+      if (ws.readyState !== 1) return;
+      const rect = img.getBoundingClientRect();
+      ws.send(JSON.stringify({
+        type: 'click',
+        x: ((e.clientX - rect.left) / rect.width) * 1260,
+        y: ((e.clientY - rect.top) / rect.height) * 760,
+      }));
+      img.focus();
+    };
+    img.onwheel = (e) => {
+      if (ws.readyState !== 1) return;
+      e.preventDefault();
+      ws.send(JSON.stringify({ type: 'wheel', dx: e.deltaX, dy: e.deltaY }));
+    };
+    img.onkeydown = (e) => {
+      if (ws.readyState !== 1) return;
+      e.preventDefault();
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        ws.send(JSON.stringify({ type: 'type', text: e.key }));
+      } else {
+        ws.send(JSON.stringify({ type: 'key', key: e.key }));
+      }
+    };
+    async function saveSession() {
+      document.getElementById('saveBtn').disabled = true;
+      document.getElementById('statusMsg').textContent = 'Saving encrypted session...';
+      const r = await fetch(`/api/reauth/public/${encodeURIComponent(TOKEN)}/save`, { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      document.getElementById('statusMsg').textContent = d.message || 'Done! You can close this tab.';
+      ws.close();
+    }
+    async function cancelSession() {
+      await fetch(`/api/reauth/public/${encodeURIComponent(TOKEN)}/cancel`, { method: 'POST' });
+      document.getElementById('statusMsg').textContent = 'Cancelled. You can close this tab.';
+      ws.close();
+    }
+  </script>
+</body>
+</html>

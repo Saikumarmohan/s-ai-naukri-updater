@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from playwright.async_api import async_playwright
 
-from .config import TIMEZONE, get_user, upsert_user, user_storage_file
+from .config import TIMEZONE, get_user, upsert_user, write_storage_state
 from .naukri_bot import LOW_MEM_CHROMIUM_ARGS, USER_AGENT, is_logged_in
 
 logger = logging.getLogger("naukri-updater.reauth")
@@ -118,9 +118,8 @@ class ReauthManager:
                     except Exception:
                         pass
 
-                sf = user_storage_file(uid)
-                sf.parent.mkdir(parents=True, exist_ok=True)
-                await self._context.storage_state(path=str(sf))
+                new_state = await self._context.storage_state()
+                write_storage_state(uid, new_state)
 
                 u = get_user(uid)
                 if u:
