@@ -19,23 +19,24 @@
 </head>
 <body>
   <div class="wrap">
-    <div class="bar">
+    <div class="bar" id="topBar">
       <div>
         <strong>Naukri Session Login</strong>
         <div class="msg" id="statusMsg">Tap any field below, then use the keyboard bar to type.</div>
       </div>
-      <div style="display:flex;gap:8px;">
+      <div style="display:flex;gap:8px;" id="actionBtns">
         <button class="save" id="saveBtn" onclick="saveSession()">Save Session &amp; Close</button>
         <button class="cancel" onclick="cancelSession()">Cancel</button>
       </div>
     </div>
-    <div class="bar" style="padding:8px 12px;gap:6px;">
+    <div id="doneBanner" style="display:none;padding:18px;border-radius:10px;border:1px solid rgba(102,187,106,.5);background:rgba(46,125,50,.2);text-align:center;font-size:1rem;"></div>
+    <div class="bar" id="kbBar" style="padding:8px 12px;gap:6px;">
       <input type="text" id="mobileTypeInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Tap here to open mobile keyboard & type..." style="flex:1;min-width:160px;padding:8px 10px;border-radius:8px;border:1px solid rgba(194,224,255,.2);background:#0a1929;color:#f3f6f9;" />
       <button type="button" style="background:#1e3a5f;color:#fff;padding:8px 10px;" onclick="sendLiveKey('Backspace')">⌫</button>
       <button type="button" style="background:#1e3a5f;color:#fff;padding:8px 10px;" onclick="sendLiveKey('Tab')">Tab</button>
       <button type="button" style="background:#1976d2;color:#fff;padding:8px 10px;" onclick="sendLiveKey('Enter')">Enter</button>
     </div>
-    <div class="screen">
+    <div class="screen" id="screenBox">
       <img id="liveImg" tabindex="0" alt="Naukri Login Screen" />
     </div>
   </div>
@@ -47,8 +48,21 @@
     const img = document.getElementById('liveImg');
     const mob = document.getElementById('mobileTypeInput');
     let lastUrl = null;
+    let finished = false;
     function sendLiveKey(key) {
       if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'key', key }));
+    }
+    function showDone(ok, text) {
+      finished = true;
+      const b = document.getElementById('doneBanner');
+      b.style.display = 'block';
+      b.style.borderColor = ok ? 'rgba(102,187,106,.5)' : 'rgba(244,67,54,.5)';
+      b.style.background = ok ? 'rgba(46,125,50,.22)' : 'rgba(198,40,40,.22)';
+      b.innerHTML = `<b>${ok ? '✅' : '⚠️'} ${text}</b><div class="msg" style="margin-top:6px;">You can close this tab and return to Telegram.</div>`;
+      document.getElementById('actionBtns').style.display = 'none';
+      document.getElementById('kbBar').style.display = 'none';
+      document.getElementById('screenBox').style.display = 'none';
+      document.getElementById('statusMsg').textContent = text;
     }
     ws.onmessage = (ev) => {
       const url = URL.createObjectURL(ev.data);
@@ -57,7 +71,9 @@
       lastUrl = url;
     };
     ws.onclose = () => {
-      document.getElementById('statusMsg').textContent = 'Session stream closed.';
+      if (!finished) {
+        document.getElementById('statusMsg').textContent = 'Session stream closed.';
+      }
     };
     img.onclick = (e) => {
       if (ws.readyState !== 1) return;
@@ -98,14 +114,18 @@
     async function saveSession() {
       document.getElementById('saveBtn').disabled = true;
       document.getElementById('statusMsg').textContent = 'Saving encrypted session...';
-      const r = await fetch(`/api/reauth/public/${encodeURIComponent(TOKEN)}/save`, { method: 'POST' });
-      const d = await r.json().catch(() => ({}));
-      document.getElementById('statusMsg').textContent = d.message || 'Done! You can close this tab.';
+      try {
+        const r = await fetch(`/api/reauth/public/${encodeURIComponent(TOKEN)}/save`, { method: 'POST' });
+        const d = await r.json().catch(() => ({}));
+        showDone(Boolean(d.ok), d.message || 'Session saved!');
+      } catch (e) {
+        showDone(false, 'Error saving session. Please try again.');
+      }
       ws.close();
     }
     async function cancelSession() {
       await fetch(`/api/reauth/public/${encodeURIComponent(TOKEN)}/cancel`, { method: 'POST' });
-      document.getElementById('statusMsg').textContent = 'Cancelled. You can close this tab.';
+      showDone(false, 'Login cancelled.');
       ws.close();
     }
   </script>

@@ -380,8 +380,15 @@ async def public_reauth_save(token: str):
     info = _validate_public_token(token)
     if not info:
         raise HTTPException(status_code=403, detail="Invalid or expired token.")
+    uid = info["user_id"]
     _reauth_tokens.pop(token, None)
     ok, msg = await reauth_manager.save_and_stop()
+    u = get_user(uid, with_env_fallback=True)
+    if u:
+        await send_telegram(
+            f"🔐 <b>Naukri Login</b>\n{'✅' if ok else '❌'} {msg}",
+            user=u,
+        )
     return {"ok": ok, "message": msg}
 
 
