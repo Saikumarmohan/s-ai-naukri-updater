@@ -178,6 +178,7 @@ async def show_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         f"🔐 <b>Session:</b> {auth_icon} {u.last_auth_status}\n"
         f"📄 <b>Resume:</b> {resume_txt}\n"
         f"⏰ <b>Auto-Upload:</b> {sched_txt} ({slots_txt} {TIMEZONE})\n"
+        f"🎲 <b>Random Jitter:</b> +{u.jitter_minutes}m window (natural timing)\n"
         f"⏭ <b>Next Run:</b> {next_run or 'Paused'}\n"
         f"🔔 <b>Success Alerts:</b> {'ON' if u.notify_on_success else 'OFF'}\n"
         f"📌 <b>Last Run:</b> {last_txt}",
@@ -224,6 +225,15 @@ async def prompt_upload(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     )
 
 
+def _schedule_text(u: UserProfile) -> str:
+    return (
+        f"⏰ <b>Schedule Settings</b>\n"
+        f"Status: <b>{'ON' if u.enabled else 'OFF'}</b>\n"
+        f"Daily Times (max 3): <b>{', '.join(u.schedule_times)}</b> ({TIMEZONE})\n"
+        f"🎲 Random Jitter: <b>0–{u.jitter_minutes} min</b> (shifts exact run time slightly each day)"
+    )
+
+
 def _schedule_keyboard(u: UserProfile) -> InlineKeyboardMarkup:
     presets = ["08:30", "13:30", "18:30"]
     preset_btns = []
@@ -234,10 +244,16 @@ def _schedule_keyboard(u: UserProfile) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [InlineKeyboardButton(f"{'⏸ Turn OFF' if u.enabled else '▶️ Turn ON'}", callback_data="sch:toggle")],
         preset_btns,
-        [InlineKeyboardButton(
-            f"🔔 Success Alerts: {'ON' if u.notify_on_success else 'OFF'}",
-            callback_data="sch:notify",
-        )],
+        [
+            InlineKeyboardButton(
+                f"🔔 Alerts: {'ON' if u.notify_on_success else 'OFF'}",
+                callback_data="sch:notify",
+            ),
+            InlineKeyboardButton(
+                f"🎲 Jitter: {u.jitter_minutes}m",
+                callback_data="sch:jitter",
+            ),
+        ],
         [InlineKeyboardButton("✏️ Set Custom Times (up to 3)", callback_data="sch:custom")],
     ])
 
@@ -247,9 +263,7 @@ async def show_schedule_menu(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if not u or not update.message:
         return
     await update.message.reply_text(
-        f"⏰ <b>Schedule Settings</b>\n"
-        f"Status: <b>{'ON' if u.enabled else 'OFF'}</b>\n"
-        f"Daily Times (max 3): <b>{', '.join(u.schedule_times)}</b> ({TIMEZONE})",
+        _schedule_text(u),
         parse_mode="HTML",
         reply_markup=_schedule_keyboard(u),
     )
@@ -375,12 +389,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         u.enabled = not u.enabled
         upsert_user(u)
         await q.answer("Updated!")
-        await q.edit_message_text(
-            f"⏰ <b>Schedule Settings</b>\nStatus: <b>{'ON' if u.enabled else 'OFF'}</b>\n"
-            f"Daily Times (max 3): <b>{', '.join(u.schedule_times)}</b> ({TIMEZONE})",
-            parse_mode="HTML",
-            reply_markup=_schedule_keyboard(u),
-        )
+        await q.edit_message_text(_schedule_text(u), parse_mode="HTML", reply_markup=_schedule_keyboard(u))
     elif data.startswith("sch:slot:"):
         slot = data.split(":", 2)[2]
         if slot in u.schedule_times:
@@ -396,12 +405,17 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             u.schedule_times = sorted(u.schedule_times)
         upsert_user(u)
         await q.answer("Updated!")
-        await q.edit_message_text(
-            f"⏰ <b>Schedule Settings</b>\nStatus: <b>{'ON' if u.enabled else 'OFF'}</b>\n"
-            f"Daily Times (max 3): <b>{', '.join(u.schedule_times)}</b> ({TIMEZONE})",
-            parse_mode="HTML",
-            reply_markup=_schedule_keyboard(u),
-        )
+        await q.edit_message_text(_schedule_text(u), parse_mode="HTML", reply_markup=_schedule_keyboard(u))
+    elif data == "sch:jitter":
+        cycle = [0, 5, 15, 30]
+        try:
+            idx = cycle.index(u.jitter_minutes)
+            u.jitter_minutes = cycle[(idx + 1) % len(cycle)]
+        except ValueError:
+            u.jitter_minutes = 15
+        upsert_user(u)
+        await q.answer(f"Jitter set to 0–{u.jitter_minutes}m")
+        await q.edit_message_text(_schedule_text(u), parse_mode="HTML", reply_markup=_schedule_keyboard(u))
     elif data == "sch:notify":
         u.notify_on_success = not u.notify_on_success
         upsert_user(u)
