@@ -88,6 +88,27 @@ A lightweight, multi-user, self-hosted automation service that keeps Naukri.com 
 
 ---
 
+## 🌐 Optional: 1-Tap Public Re-Auth Setup (Cloudflare Tunnel)
+
+If you want approved Telegram users to log into Naukri via a **5-minute single-use link** without giving them VPN/LAN access:
+
+1. **Create a Cloudflare Tunnel (`cloudflared`)** on your server and add a public hostname (e.g., `auth.yourdomain.com`) pointing to `http://<container-ip>:8095`.
+2. **Set these variables in `.env`:**
+   ```env
+   PUBLIC_REAUTH_ENABLED=true
+   PUBLIC_REAUTH_BASE_URL=https://auth.yourdomain.com
+   PUBLIC_REAUTH_HOST=auth.yourdomain.com
+   ```
+3. **Restart the container:**
+   ```bash
+   docker compose up -d
+   ```
+4. **How it stays isolated:** When `PUBLIC_REAUTH_HOST` is set, any request arriving on `auth.yourdomain.com` is blocked with `403 Forbidden` for `/`, `/api/dashboard`, and `/api/users/*` — only `/reauth/<256-bit-token>` and its WebSocket stream are reachable.
+
+*(If you prefer zero public exposure, leave `PUBLIC_REAUTH_BASE_URL` blank and use the **Paste cURL / Cookies JSON** option in Telegram.)*
+
+---
+
 ## ⚠️ Disclaimer
 
 This project is intended for **personal and educational self-hosted automation**. Use responsibly and in accordance with Naukri.com's Terms of Service.
