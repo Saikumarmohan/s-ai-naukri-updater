@@ -167,6 +167,18 @@ def read_screenshot_bytes(user_id: str) -> bytes | None:
         return None
 
 
+def clear_user_session(user_id: str) -> None:
+    user_storage_file(user_id).unlink(missing_ok=True)
+    user_screenshot_file(user_id).unlink(missing_ok=True)
+    u = get_user(user_id)
+    if u:
+        u.last_auth_status = "unknown"
+        u.last_auth_checked_at = None
+        u.last_profile_name = None
+        u.enabled = False
+        upsert_user(u)
+
+
 def _apply_env_fallbacks(u: UserProfile) -> UserProfile:
     tg_chat = u.telegram_chat_id or u.telegram_user_id or os.getenv("TELEGRAM_CHAT_ID", "")
     return u.model_copy(

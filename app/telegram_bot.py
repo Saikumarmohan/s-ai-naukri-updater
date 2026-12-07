@@ -8,6 +8,7 @@ from telegram import (
     InlineKeyboardMarkup,
     KeyboardButton,
     ReplyKeyboardMarkup,
+    ReplyKeyboardRemove,
     Update,
 )
 from telegram.ext import (
@@ -25,6 +26,7 @@ from .config import (
     PUBLIC_REAUTH_ENABLED,
     TIMEZONE,
     UserProfile,
+    clear_user_session,
     delete_user,
     get_resume_meta,
     get_user,
@@ -278,8 +280,12 @@ async def show_login_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         buttons.append([InlineKeyboardButton("🌐 Open 1-Tap Live Login (5 min link)", callback_data="auth:link")])
     buttons.append([InlineKeyboardButton("📋 Paste cURL / Cookies JSON", callback_data="auth:curl")])
     buttons.append([InlineKeyboardButton("✅ Verify Current Session", callback_data="auth:verify")])
+    buttons.append([
+        InlineKeyboardButton("🔓 Logout Naukri", callback_data="auth:logout"),
+        InlineKeyboardButton("🗑 Delete My Profile", callback_data="auth:delete_confirm"),
+    ])
     await update.message.reply_text(
-        "🔐 <b>Naukri Login / Refresh</b>\nChoose how to connect or refresh your Naukri session:",
+        "🔐 <b>Naukri Login &amp; Account</b>\nManage your Naukri session or remove your data anytime:",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(buttons),
     )
@@ -453,6 +459,39 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         res = await test_session(u.id)
         ico = "✅" if res["ok"] else "❌"
         await q.message.reply_text(f"{ico} {res['message']}")
+    elif data == "auth:logout":
+        clear_user_session(u.id)
+        await q.answer("Logged out of Naukri.")
+        await q.message.reply_text(
+            "🔓 Logged out of Naukri, deleted your saved session cookies, and paused auto-uploads."
+        )
+    elif data == "auth:delete_confirm":
+        await q.answer()
+        kb = InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton("⚠️ Yes, Delete Everything", callback_data="auth:delete_yes"),
+                InlineKeyboardButton("Cancel", callback_data="auth:delete_cancel"),
+            ]
+        ])
+        await q.message.reply_text(
+            "⚠️ <b>Delete Profile?</b>\nThis will permanently delete your resume, Naukri cookies, history, and screenshots.",
+            parse_mode="HTML",
+            reply_markup=kb,
+        )
+    elif data == "auth:delete_cancel":
+        await q.answer("Cancelled.")
+        await q.edit_message_text("Cancelled — your profile was not deleted.")
+    elif data == "auth:delete_yes":
+        if u.is_admin:
+            await q.answer("Admin profile cannot self-delete from Telegram.", show_alert=True)
+            return
+        delete_user(u.id)
+        await q.answer("Profile deleted.")
+        await q.edit_message_text("🗑 Deleting your data...")
+        await q.message.reply_text(
+            "🗑 Your profile, resume, cookies, and history have been permanently deleted.",
+            reply_markup=ReplyKeyboardRemove(),
+        )
 
 
 async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
